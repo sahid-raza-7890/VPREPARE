@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --brand-rgb: 168 85 247;
+    --bg-main: 2 2 2;
+    --bg-card: 5 5 5;
+  }
+
+  html {
+    font-family: 'Inter', 'Poppins', sans-serif;
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-[rgb(var(--bg-main))] text-white;
+    line-height: 1.6;
+    letter-spacing: -0.01em;
+  }
+
+  /* Global border default */
+  * {
+    border-color: #262626; 
+  }
+
+  /* Ensure perfect text contrast for readability */
+  h1, h2, h3, h4, h5, h6 {
+    color: #F5F5F7;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    color: #A1A1AA;
+  }
+
+  /* Premium selection highlight */
+  ::selection {
+    background: rgba(var(--brand-rgb), 0.3);
+    color: #fff;
+  }
+
+  /* Scrollbar styling for modern browsers */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255,255,255,0.08) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(255,255,255,0.08);
+    border-radius: 3px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(255,255,255,0.15);
+  }
+}

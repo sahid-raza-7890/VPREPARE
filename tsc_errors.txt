@@ -1,0 +1,20 @@
+﻿src/components/layout/MobileHeader.tsx(19,3): error TS6133: 'dismissNotification' is declared but its value is never read.
+src/components/layout/MobileHeader.tsx(20,3): error TS6133: 'clearAllNotifications' is declared but its value is never read.
+src/components/layout/Topbar.tsx(23,32): error TS6133: 'focusStarted' is declared but its value is never read.
+src/components/layout/Topbar.tsx(23,77): error TS6133: 'setFocusSeconds' is declared but its value is never read.
+src/features/community/CommunityView.tsx(15,23): error TS6133: 'error' is declared but its value is never read.
+src/features/courses/CoursesView.tsx(13,86): error TS6133: 'setActiveTab' is declared but its value is never read.
+src/features/courses/CoursesView.tsx(19,10): error TS6133: 'adPhase' is declared but its value is never read.
+src/hooks/useAuth.ts(6,11): error TS2339: Property 'user' does not exist on type 'UserState'.
+src/hooks/useAuth.ts(6,17): error TS2339: Property 'profile' does not exist on type 'UserState'.
+src/hooks/useAuth.ts(6,26): error TS2339: Property 'isLoading' does not exist on type 'UserState'.
+src/hooks/useAuth.ts(6,37): error TS2339: Property 'setUser' does not exist on type 'UserState'.
+src/hooks/useAuth.ts(6,46): error TS2339: Property 'setProfile' does not exist on type 'UserState'.
+src/hooks/useAuth.ts(6,58): error TS2339: Property 'setLoading' does not exist on type 'UserState'.
+src/hooks/useAuth.ts(6,70): error TS2339: Property 'clear' does not exist on type 'UserState'.
+src/lib/behavioral-tracker.ts(14,11): error TS6133: 'lastScrollPosition' is declared but its value is never read.
+src/lib/behavioral-tracker.ts(100,42): error TS6133: 'index' is declared but its value is never read.
+src/lib/constants.tsx(1,1): error TS6133: 'React' is declared but its value is never read.
+src/pages/Login.tsx(1,1): error TS6133: 'React' is declared but its value is never read.
+src/pages/QuizPage.tsx(1,1): error TS6133: 'React' is declared but its value is never read.
+src/pages/StudyPage.tsx(1,1): error TS6133: 'React' is declared but its value is never read.
