@@ -3,6 +3,7 @@ import DashboardLayout from './pages/Dashboard';
 import { AuthView } from './features/auth/AuthView';
 import { LandingView } from './features/landing/LandingView';
 import { useUserStore } from './store/userStore';
+import { useAuth } from './hooks/useAuth';
 
 const ACCENT_COLORS: Record<string, string> = {
   purple: '#A855F7',
@@ -27,7 +28,8 @@ const hexToRgbStr = (hex: string) => {
 };
 
 export default function App() {
-  const { isAuthenticated, setIsAuthenticated, accentColor, bgFlavor, animationsEnabled } = useUserStore();
+  const { accentColor, bgFlavor, animationsEnabled } = useUserStore();
+  const { isAuthenticated, isLoading, signOut } = useAuth();
   const [showAuth, setShowAuth] = useState(false);
 
   const selectedAccent = ACCENT_COLORS[accentColor] || '#A855F7';
@@ -42,10 +44,17 @@ export default function App() {
       } as React.CSSProperties}
       className={!animationsEnabled ? '[&_*]:!transition-none [&_*]:!animate-none [&_*]:!duration-0' : ''}
     >
-      {isAuthenticated ? (
-        <DashboardLayout onLogout={() => setIsAuthenticated(false)} />
+      {isLoading ? (
+        <div className="min-h-screen bg-[rgb(var(--bg-main))] text-white flex items-center justify-center">
+          <div className="text-center">
+            <div className="mx-auto h-12 w-12 rounded-full border-2 border-white/10 border-t-white animate-spin" />
+            <p className="mt-4 text-sm text-gray-400">Loading your workspace...</p>
+          </div>
+        </div>
+      ) : isAuthenticated ? (
+        <DashboardLayout onLogout={() => void signOut()} />
       ) : showAuth ? (
-        <AuthView onLogin={() => setIsAuthenticated(true)} />
+        <AuthView onLogin={() => setShowAuth(false)} />
       ) : (
         <LandingView onEnter={() => setShowAuth(true)} />
       )}

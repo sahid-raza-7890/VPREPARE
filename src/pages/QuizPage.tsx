@@ -1,4 +1,3 @@
-import React from 'react';
 import { QuizEngine } from '../features/quiz/QuizEngine';
 
 interface QuizPageProps {

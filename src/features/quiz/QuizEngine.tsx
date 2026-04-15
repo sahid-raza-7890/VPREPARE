@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
 import { CircularProgress } from '../../components/CircularProgress';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
-import { calculateQuizScore, calculateLAI, getRewardCoins } from '../../lib/lai-calculator';
+import { calculateLAI, getRewardCoins } from '../../lib/lai-calculator';
 import { Clock, CheckCircle, XCircle } from 'lucide-react';
 
 interface Question {
@@ -119,28 +119,20 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({ sessionId, onComplete })
 
   const completeQuiz = async (finalAnswers: typeof answers) => {
     const correctCount = finalAnswers.filter((a) => a.correct).length;
-    const avgTime = finalAnswers.reduce((sum, a) => sum + a.time, 0) / finalAnswers.length;
-
-    const quizScore = calculateQuizScore({
-      correctAnswers: correctCount,
-      totalQuestions: questions.length,
-      averageTime: avgTime,
-      difficulty: 'medium',
-    });
+    const quizScore = correctCount;
 
     const { data: sessionData } = await supabase
       .from('study_sessions')
-      .select('engagement_score')
+      .select('expected_sec, scroll_depth, tab_switches')
       .eq('id', sessionId)
       .single();
 
-    const engagementScore = sessionData?.engagement_score || 0;
-
     const lai = calculateLAI({
-      engagement: engagementScore,
-      quiz: quizScore,
-      consistency: 50,
-      retention: 50,
+      quizScore,
+      timeSpentSec: finalAnswers.reduce((sum, a) => sum + a.time, 0),
+      expectedSec: sessionData?.expected_sec || 600,
+      scrollDepth: sessionData?.scroll_depth || 100,
+      tabSwitches: sessionData?.tab_switches || 0,
     });
 
     setFinalLAI(lai);
@@ -158,9 +150,10 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({ sessionId, onComplete })
     if (profile) {
       const coins = getRewardCoins(lai);
       await supabase
-        .from('users')
+        .from('profiles')
         .update({
           wallet: profile.wallet + coins,
+          points: (profile.points ?? profile.wallet) + coins,
         })
         .eq('id', profile.id);
 

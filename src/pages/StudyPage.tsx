@@ -1,4 +1,3 @@
-import React from 'react';
 import { StudyViewer } from '../features/study/StudyViewer';
 
 interface StudyPageProps {

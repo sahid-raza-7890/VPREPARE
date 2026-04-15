@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { apiRequest } from '../lib/api-client';
+import { useAuth } from './useAuth';
+
+export interface DashboardData {
+  overallLai: number;
+  laiHistory: Array<{ lai_score: number | null; created_at: string; subject_name?: string | null }>;
+  weeklyPoints: Array<{ day: string; pts: number; studied: boolean }>;
+}
+
+const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function startOfDay(date: Date) {
+  const next = new Date(date);
+  next.setHours(0, 0, 0, 0);
+  return next;
+}
+
+export function useDashboardData() {
+  const { user } = useAuth();
+  const [data, setData] = useState<DashboardData>({
+    overallLai: 0,
+    laiHistory: [],
+    weeklyPoints: [],
+  });
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      setIsLoading(false);
+      return;
+    }
+
+    const userId = user.id;
+    let ignore = false;
+
+    async function load() {
+      try {
+        setIsLoading(true);
+        const [lai, transactions] = await Promise.all([
+          apiRequest<{ overall: number; history: DashboardData['laiHistory'] }>('/api/study/lai'),
+          supabase
+            .from('transactions')
+            .select('points, created_at')
+            .eq('user_id', userId)
+            .gt('points', 0)
+            .gte('created_at', startOfDay(new Date(Date.now() - 6 * 86400000)).toISOString()),
+        ]);
+
+        const baseDates = Array.from({ length: 7 }, (_, index) => {
+          const date = startOfDay(new Date(Date.now() - (6 - index) * 86400000));
+          return {
+            key: date.toISOString().slice(0, 10),
+            day: WEEKDAY_LABELS[date.getDay()],
+            pts: 0,
+            studied: false,
+          };
+        });
+
+        for (const tx of transactions.data ?? []) {
+          const key = tx.created_at.slice(0, 10);
+          const bucket = baseDates.find((item) => item.key === key);
+          if (bucket) {
+            bucket.pts += tx.points;
+            bucket.studied = true;
+          }
+        }
+
+        if (!ignore) {
+          setData({
+            overallLai: lai.overall,
+            laiHistory: lai.history,
+            weeklyPoints: baseDates,
+          });
+          setError(null);
+        }
+      } catch (nextError) {
+        if (!ignore) {
+          setError(nextError instanceof Error ? nextError.message : 'Failed to load dashboard data.');
+        }
+      } finally {
+        if (!ignore) setIsLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      ignore = true;
+    };
+  }, [user]);
+
+  return { ...data, isLoading, error };
+}

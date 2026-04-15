@@ -1,77 +1,101 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
-import { useUserStore } from '../store/userStore';
+import type { Database } from '../lib/database.types';
+
+export type BackendProfile = Database['public']['Tables']['profiles']['Row'] & {
+  points?: number;
+  streak?: number;
+  last_study_date?: string | null;
+  longest_streak?: number;
+  streak_freeze?: number;
+  kyc_verified?: boolean;
+  kyc_name?: string | null;
+  kyc_phone?: string | null;
+  display_name?: string | null;
+};
 
 export function useAuth() {
-  const { user, profile, isLoading, setUser, setProfile, setLoading, clear } = useUserStore();
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<BackendProfile | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const loadProfile = async (nextUser: User | null) => {
+    if (!nextUser) {
+      setProfile(null);
+      return;
+    }
+
+    const { data } = await supabase.from('profiles').select('*').eq('id', nextUser.id).maybeSingle();
+    setProfile((data as BackendProfile | null) ?? null);
+  };
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      (async () => {
-        setUser(session?.user ?? null);
+    let mounted = true;
 
-        if (session?.user) {
-          const { data: profileData } = await supabase
-            .from('users')
-            .select('*')
-            .eq('id', session.user.id)
-            .maybeSingle();
-
-          setProfile(profileData);
-        }
-
-        setLoading(false);
-      })();
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!mounted) return;
+      setSession(data.session ?? null);
+      setUser(data.session?.user ?? null);
+      await loadProfile(data.session?.user ?? null);
+      if (mounted) setIsLoading(false);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      (async () => {
-        setUser(session?.user ?? null);
-
-        if (session?.user) {
-          const { data: profileData } = await supabase
-            .from('users')
-            .select('*')
-            .eq('id', session.user.id)
-            .maybeSingle();
-
-          setProfile(profileData);
-        } else {
-          clear();
-        }
-
-        setLoading(false);
-      })();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+      if (!mounted) return;
+      setSession(nextSession ?? null);
+      setUser(nextSession?.user ?? null);
+      await loadProfile(nextSession?.user ?? null);
+      if (mounted) setIsLoading(false);
     });
 
     return () => {
+      mounted = false;
       subscription.unsubscribe();
     };
-  }, [setUser, setProfile, setLoading, clear]);
+  }, []);
 
-  const signUp = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signUp({ email, password });
-    return { error };
+  const signInWithOtp = async (email: string) => {
+    return supabase.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: true,
+      },
+    });
   };
 
-  const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return { error };
+  const verifyOtp = async (email: string, token: string) => {
+    return supabase.auth.verifyOtp({
+      email,
+      token,
+      type: 'email',
+    });
   };
 
   const signOut = async () => {
-    const { error } = await supabase.auth.signOut();
-    clear();
-    return { error };
+    const result = await supabase.auth.signOut();
+    setSession(null);
+    setUser(null);
+    setProfile(null);
+    return result;
+  };
+
+  const refreshProfile = async () => {
+    await loadProfile(user);
   };
 
   return {
+    session,
     user,
     profile,
     isLoading,
-    signUp,
-    signIn,
+    isAuthenticated: Boolean(user),
+    signInWithOtp,
+    verifyOtp,
     signOut,
-    isAuthenticated: !!user,
+    refreshProfile,
   };
 }

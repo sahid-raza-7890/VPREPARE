@@ -11,7 +11,6 @@ export interface BehavioralData {
 export class BehavioralTracker {
   private data: BehavioralData;
   private startTime: number;
-  private lastScrollPosition: number = 0;
   private maxScrollPercentage: number = 0;
   private intervalId: NodeJS.Timeout | null = null;
   private observers: IntersectionObserver[] = [];
@@ -97,7 +96,7 @@ export class BehavioralTracker {
   }
 
   setupCheckpoints(checkpointElements: HTMLElement[]): void {
-    checkpointElements.forEach((element, index) => {
+    checkpointElements.forEach((element) => {
       const observer = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {

@@ -1,0 +1,311 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  COLLEGE_CATALOG,
+  COURSE_CATALOG,
+  INTER_CATALOG,
+  SCHOOL_CATALOG,
+  type Subject,
+} from '../../lib/courseCatalog';
+import { useUserStore } from '../../store/userStore';
+import { CoursesCatalog } from './CoursesCatalog';
+import { CollegeBranchList } from './college/CollegeBranchList';
+import { CollegeDegreeList } from './college/CollegeDegreeList';
+import { CollegeSubjectList } from './college/CollegeSubjectList';
+import { SyllabusDrilldown as CollegeSyllabusDrilldown } from './college/SyllabusDrilldown';
+import { InterGroupList } from './intermediate/InterGroupList';
+import { InterSubjectList } from './intermediate/InterSubjectList';
+import { SchoolClassList } from './school/SchoolClassList';
+import { SchoolSubjectList } from './school/SchoolSubjectList';
+import { SyllabusDrilldown } from './school/SyllabusDrilldown';
+import { PostAdScreen } from './study/PostAdScreen';
+import { PreAdScreen } from './study/PreAdScreen';
+import { QuizEngine } from './study/QuizEngine';
+import { ReadingScreen } from './study/ReadingScreen';
+import type { CourseView } from './types';
+
+export const CoursesView: React.FC = () => {
+  const [view, setView] = useState<CourseView>('catalog');
+  const [selectedClass, setSelectedClass] = useState<number | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [selectedYear, setSelectedYear] = useState<1 | 2>(1);
+  const [selectedDegree, setSelectedDegree] = useState<string | null>(null);
+  const [selectedBranch, setSelectedBranch] = useState<string | null>(null);
+  const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
+  const [adCountdown, setAdCountdown] = useState(15);
+  const [quizAnswers, setQuizAnswers] = useState<{ [k: number]: number }>({});
+  const [quizScore, setQuizScore] = useState(0);
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [topicTimer, setTopicTimer] = useState(300);
+  const [questionTimer, setQuestionTimer] = useState(45);
+  const [qIdx, setQIdx] = useState(0);
+  const [tabWarnings, setTabWarnings] = useState(0);
+
+  const {
+    completedModules,
+    enrolledCourses,
+    enrollInCourse,
+    markModuleComplete,
+    addPoints,
+    deductPoints,
+    setIsReadingMode,
+  } = useUserStore();
+
+  const completedCount = completedModules.filter((id) => COURSE_CATALOG.some((course) => course.id === id)).length;
+
+  useEffect(() => {
+    setIsReadingMode(['pre-ad', 'reading', 'quiz', 'post-ad'].includes(view));
+    return () => setIsReadingMode(false);
+  }, [setIsReadingMode, view]);
+
+  const resetStudy = () => {
+    setQuizAnswers({});
+    setQuizScore(0);
+    setQuizSubmitted(false);
+    setTopicTimer(300);
+    setQuestionTimer(45);
+    setQIdx(0);
+    setTabWarnings(0);
+    setAdCountdown(15);
+    setSelectedSubject(null);
+    setSelectedBranch(null);
+    setSelectedDegree(null);
+    setSelectedGroup(null);
+    setSelectedClass(null);
+    setSelectedYear(1);
+  };
+
+  const subjectDomainLabel = useMemo(() => {
+    if (!selectedSubject) return 'Courses';
+    if (SCHOOL_CATALOG.some((item) => item.subjects.some((subject) => subject.id === selectedSubject.id))) return 'School';
+    if (INTER_CATALOG.some((item) => [...item.years[1], ...item.years[2]].some((subject) => subject.id === selectedSubject.id))) return 'Intermediate';
+    return 'College';
+  }, [selectedSubject]);
+
+  const syllabusCrumbs = useMemo(() => {
+    if (!selectedSubject) return [];
+    if (subjectDomainLabel === 'School') {
+      return [
+        { label: 'Courses', onClick: () => setView('catalog') },
+        { label: 'School', onClick: () => setView('school-classes') },
+        { label: `Class ${selectedClass ?? '-'}`, onClick: () => setView('school-subjects') },
+        { label: selectedSubject.name, onClick: () => undefined },
+      ];
+    }
+    if (subjectDomainLabel === 'Intermediate') {
+      return [
+        { label: 'Courses', onClick: () => setView('catalog') },
+        { label: 'Intermediate', onClick: () => setView('inter-groups') },
+        { label: selectedGroup ?? '-', onClick: () => setView('inter-subjects') },
+        { label: selectedSubject.name, onClick: () => undefined },
+      ];
+    }
+    const degree = COLLEGE_CATALOG.find((item) => item.id === selectedDegree);
+    const branch = degree?.branches.find((item) => item.id === selectedBranch);
+    return [
+      { label: 'Courses', onClick: () => setView('catalog') },
+      { label: 'College', onClick: () => setView('college-degrees') },
+      { label: degree?.label ?? '-', onClick: () => setView('college-branches') },
+      { label: branch?.name ?? '-', onClick: () => setView('college-subjects') },
+      { label: selectedSubject.name, onClick: () => undefined },
+    ];
+  }, [selectedBranch, selectedClass, selectedDegree, selectedGroup, selectedSubject, subjectDomainLabel]);
+
+  const startSubject = () => {
+    if (!selectedSubject) return;
+    enrollInCourse(selectedSubject.id);
+    setAdCountdown(6);
+    setView('pre-ad');
+  };
+
+  const markCurrentSubjectComplete = (score: number) => {
+    if (!selectedSubject) return;
+    markModuleComplete(
+      {
+        id: selectedSubject.id,
+        title: selectedSubject.name,
+        subject: selectedSubject.badge,
+        reward: selectedSubject.pts,
+      },
+      Math.round((score / 10) * 100),
+    );
+  };
+
+  return (
+    <div className="animate-[slide-up-fade_0.4s_ease-out] relative flex h-full w-full flex-col">
+      {view === 'catalog' && (
+        <CoursesCatalog
+          completedCount={completedCount}
+          onGoCatalog={() => setView('catalog')}
+          onGoSchool={() => setView('school-classes')}
+          onGoIntermediate={() => setView('inter-groups')}
+          onGoCollege={() => setView('college-degrees')}
+        />
+      )}
+      {view === 'school-classes' && (
+        <SchoolClassList
+          onGoCatalog={() => setView('catalog')}
+          onGoSchool={() => setView('school-classes')}
+          onSelectClass={(classNum) => {
+            setSelectedClass(classNum);
+            setView('school-subjects');
+          }}
+        />
+      )}
+      {view === 'school-subjects' && (
+        <SchoolSubjectList
+          selectedClass={selectedClass}
+          onGoCatalog={() => setView('catalog')}
+          onGoSchool={() => setView('school-classes')}
+          onSelectSubject={(subject) => {
+            setSelectedSubject(subject);
+            setView('syllabus');
+          }}
+        />
+      )}
+      {view === 'inter-groups' && (
+        <InterGroupList
+          onGoCatalog={() => setView('catalog')}
+          onGoIntermediate={() => setView('inter-groups')}
+          onSelectGroup={(groupId) => {
+            setSelectedGroup(groupId);
+            setSelectedYear(1);
+            setView('inter-subjects');
+          }}
+        />
+      )}
+      {view === 'inter-subjects' && (
+        <InterSubjectList
+          selectedGroup={selectedGroup}
+          selectedYear={selectedYear}
+          onGoCatalog={() => setView('catalog')}
+          onGoIntermediate={() => setView('inter-groups')}
+          onSetYear={setSelectedYear}
+          onSelectSubject={(subject) => {
+            setSelectedSubject(subject);
+            setView('syllabus');
+          }}
+        />
+      )}
+      {view === 'college-degrees' && (
+        <CollegeDegreeList
+          onGoCatalog={() => setView('catalog')}
+          onGoCollege={() => setView('college-degrees')}
+          onSelectDegree={(degreeId) => {
+            setSelectedDegree(degreeId);
+            setView('college-branches');
+          }}
+        />
+      )}
+      {view === 'college-branches' && (
+        <CollegeBranchList
+          selectedDegree={selectedDegree}
+          onGoCatalog={() => setView('catalog')}
+          onGoCollege={() => setView('college-degrees')}
+          onSelectBranch={(branchId) => {
+            setSelectedBranch(branchId);
+            setView('college-subjects');
+          }}
+        />
+      )}
+      {view === 'college-subjects' && (
+        <CollegeSubjectList
+          selectedDegree={selectedDegree}
+          selectedBranch={selectedBranch}
+          onGoCatalog={() => setView('catalog')}
+          onGoCollege={() => setView('college-degrees')}
+          onSelectSubject={(subject) => {
+            setSelectedSubject(subject);
+            setView('syllabus');
+          }}
+        />
+      )}
+      {view === 'syllabus' && subjectDomainLabel !== 'College' && (
+        <SyllabusDrilldown
+          crumbs={syllabusCrumbs}
+          subject={selectedSubject}
+          enrolled={selectedSubject ? enrolledCourses.includes(selectedSubject.id) : false}
+          completed={selectedSubject ? completedModules.includes(selectedSubject.id) : false}
+          onStart={startSubject}
+        />
+      )}
+      {view === 'syllabus' && subjectDomainLabel === 'College' && (
+        <CollegeSyllabusDrilldown
+          crumbs={syllabusCrumbs}
+          subject={selectedSubject}
+          enrolled={selectedSubject ? enrolledCourses.includes(selectedSubject.id) : false}
+          completed={selectedSubject ? completedModules.includes(selectedSubject.id) : false}
+          onStart={startSubject}
+        />
+      )}
+      {view === 'pre-ad' && (
+        <PreAdScreen
+          view={view}
+          subject={selectedSubject}
+          adCountdown={adCountdown}
+          setAdCountdown={setAdCountdown}
+          onStart={() => setView('reading')}
+        />
+      )}
+      {view === 'reading' && (
+        <ReadingScreen
+          subject={selectedSubject}
+          domainLabel={subjectDomainLabel}
+          topicTimer={topicTimer}
+          setTopicTimer={setTopicTimer}
+          onExit={() => setView('syllabus')}
+          onFinish={() => setView('quiz')}
+        />
+      )}
+      {view === 'quiz' && (
+        <QuizEngine
+          subject={selectedSubject}
+          qIdx={qIdx}
+          setQIdx={setQIdx}
+          questionTimer={questionTimer}
+          setQuestionTimer={setQuestionTimer}
+          quizAnswers={quizAnswers}
+          setQuizAnswers={setQuizAnswers}
+          quizScore={quizScore}
+          setQuizScore={setQuizScore}
+          quizSubmitted={quizSubmitted}
+          setQuizSubmitted={setQuizSubmitted}
+          tabWarnings={tabWarnings}
+          setTabWarnings={setTabWarnings}
+          onDeductPoints={deductPoints}
+          onMarkComplete={markCurrentSubjectComplete}
+          onContinue={() => {
+            setAdCountdown(8);
+            setView('post-ad');
+          }}
+          onRetry={() => {
+            setQuizAnswers({});
+            setQuizSubmitted(false);
+            setQuizScore(0);
+            setQIdx(0);
+          }}
+          onReread={() => {
+            setQuizAnswers({});
+            setQuizSubmitted(false);
+            setQuizScore(0);
+            setQIdx(0);
+            setView('reading');
+          }}
+        />
+      )}
+      {view === 'post-ad' && (
+        <PostAdScreen
+          view={view}
+          subject={selectedSubject}
+          alreadyCompleted={selectedSubject ? completedModules.includes(selectedSubject.id) : false}
+          adCountdown={adCountdown}
+          setAdCountdown={setAdCountdown}
+          addPoints={addPoints}
+          onDone={() => {
+            setView('catalog');
+            resetStudy();
+          }}
+        />
+      )}
+    </div>
+  );
+};
