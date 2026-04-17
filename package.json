@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "backend:start": "node backend/src/server.mjs"
+    "backend:start": "node backend/src/server.mjs",
+    "start": "node backend/src/server.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
