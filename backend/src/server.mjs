@@ -139,6 +139,10 @@ app.get('/api/user/leaderboard', authGuard, async (_req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+ 
+app.get("/", (req, res) => {
+  res.send("Bakend is running successfully");
+});
 
 const PORT = process.env.PORT || 8080;
 
