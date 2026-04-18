@@ -1,6 +1,15 @@
 import { calculateLAI } from '../src/lib/lai.mjs';
 import { calculateStreak, getStreakBonus } from '../src/lib/streaks.mjs';
 
+function isMissingStudySessionsTable(error) {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return (
+    message.includes("Could not find the table 'public.study_sessions'") ||
+    message.includes('relation "public.study_sessions" does not exist') ||
+    message.includes('relation "study_sessions" does not exist')
+  );
+}
+
 export function registerStudyRoutes({ app, io, supabaseAdmin, authGuard, getProfile, syncProfile, addTransaction }) {
   async function scheduleRevisions(userId, session) {
     const now = new Date();
@@ -33,7 +42,15 @@ export function registerStudyRoutes({ app, io, supabaseAdmin, authGuard, getProf
       .order('created_at', { ascending: false })
       .limit(30);
 
-    if (error) throw error;
+    if (error) {
+      if (isMissingStudySessionsTable(error)) {
+        return {
+          overall: 0,
+          history: [],
+        };
+      }
+      throw error;
+    }
     const total = data.reduce((sum, item) => sum + Number(item.lai_score || 0), 0);
     return {
       overall: data.length ? Math.round(total / data.length) : 0,
@@ -279,7 +296,12 @@ export function registerStudyRoutes({ app, io, supabaseAdmin, authGuard, getProf
         .eq('user_id', req.user.id)
         .order('created_at', { ascending: false })
         .limit(20);
-      if (error) throw error;
+      if (error) {
+        if (isMissingStudySessionsTable(error)) {
+          return res.json({ sessions: [] });
+        }
+        throw error;
+      }
       res.json({ sessions: data });
     } catch (error) {
       res.status(500).json({ error: error.message });

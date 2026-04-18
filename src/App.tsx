@@ -33,8 +33,12 @@ export default function App() {
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
       const verified = isVerifiedSession(session);
-      setIsAuthenticated(verified);
-      setPage(session ? (verified ? 'dashboard' : 'auth') : 'landing');
+      if (!session) {
+        setPage('landing');
+      } else if (!verified) {
+        setPage('auth');
+      }
+      
       setIsLoading(false);
     });
 

@@ -38,6 +38,15 @@ function corsOrigin(origin, callback) {
   callback(new Error(`CORS blocked for origin: ${origin}`));
 }
 
+function isMissingStudySessionsTable(error) {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return (
+    message.includes("Could not find the table 'public.study_sessions'") ||
+    message.includes('relation "public.study_sessions" does not exist') ||
+    message.includes('relation "study_sessions" does not exist')
+  );
+}
+
 const io = new Server(httpServer, {
   cors: {
     origin: corsOrigin,
@@ -47,8 +56,8 @@ const io = new Server(httpServer, {
 
 app.use(
   cors({
-    origin: "*",
-    credentials: false,
+    origin: corsOrigin,
+    credentials: true,
   }),
 );
 app.use(
@@ -80,17 +89,16 @@ io.on('connection', (socket) => {
 setInterval(async () => {
   try {
     const today = new Date().toISOString().split('T')[0];
-    const [{ count: studyingNow }, { count: sessionsToday }] = await Promise.all([
-      supabaseAdmin.from('profiles').select('*', { count: 'exact', head: true }).eq('last_study_date', today),
-      supabaseAdmin
-        .from('study_sessions')
-        .select('*', { count: 'exact', head: true })
-        .gte('created_at', new Date(Date.now() - 86400000).toISOString()),
-    ]);
+    const profilesQuery = supabaseAdmin.from('profiles').select('*', { count: 'exact', head: true }).eq('last_study_date', today);
+    const sessionsQuery = await supabaseAdmin
+      .from('study_sessions')
+      .select('*', { count: 'exact', head: true })
+      .gte('created_at', new Date(Date.now() - 86400000).toISOString());
+    const profilesResult = await profilesQuery;
 
     io.emit('live_stats', {
-      studying_now: studyingNow || 0,
-      sessions_today: sessionsToday || 0,
+      studying_now: profilesResult.count || 0,
+      sessions_today: isMissingStudySessionsTable(sessionsQuery.error) ? 0 : sessionsQuery.count || 0,
     });
   } catch (error) {
     console.error('live_stats emission failed', error);
@@ -115,6 +123,9 @@ app.get('/api/user/me', authGuard, async (req, res) => {
       .gt('lai_score', 0)
       .order('created_at', { ascending: false })
       .limit(30);
+    if (laiQuery.error && !isMissingStudySessionsTable(laiQuery.error)) {
+      throw laiQuery.error;
+    }
     const overall =
       laiQuery.data && laiQuery.data.length
         ? Math.round(laiQuery.data.reduce((sum, row) => sum + Number(row.lai_score || 0), 0) / laiQuery.data.length)

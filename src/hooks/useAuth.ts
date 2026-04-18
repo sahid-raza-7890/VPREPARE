@@ -92,7 +92,7 @@ export function useAuth() {
     user,
     profile,
     isLoading,
-    isAuthenticated: Boolean(user),
+    isAuthenticated: Boolean(user?.email_confirmed_at),
     signInWithOtp,
     verifyOtp,
     signOut,

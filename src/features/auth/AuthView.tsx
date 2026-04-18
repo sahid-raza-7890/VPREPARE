@@ -205,7 +205,7 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
     if (Object.keys(errors).length > 0) return;
 
     setIsSubmitting(true);
-    const { data, error } = await supabase.auth.signUp({
+    const { error } = await supabase.auth.signUp({
       email: signUpForm.email.trim(),
       password: signUpForm.password,
       options: {
@@ -223,15 +223,11 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
       return;
     }
 
-    if (isEmailConfirmed(data.user?.email_confirmed_at)) {
-      onSuccess();
-      return;
-    }
-
     setOtpDigits(Array(6).fill(''));
     setResendCooldown(60);
     setMode('verify-otp');
     setBannerSuccess('Account created. Check your email for the 6-digit OTP.');
+    return;
   };
 
   const handleVerifyOtp = async () => {
@@ -242,19 +238,12 @@ export function AuthView({ onSuccess, onBack }: AuthViewProps) {
     const { data, error } = await supabase.auth.verifyOtp({
       email: signUpForm.email.trim(),
       token: joinedOtp,
-      type: 'signup',
+      type: 'signUp',
     });
     setIsVerifying(false);
 
     if (error) {
       setBannerError('Invalid or expired OTP. Try again.');
-      setOtpShake(true);
-      window.setTimeout(() => setOtpShake(false), 450);
-      return;
-    }
-
-    if (!isEmailConfirmed(data.user?.email_confirmed_at)) {
-      setBannerError('Email verification is not complete yet. Please try again.');
       return;
     }
 
