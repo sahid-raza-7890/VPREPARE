@@ -1,16 +1,19 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
+    --bg-main: 5 5 5;
+    --bg-card: 17 17 17;
+    --brand: #A855F7;
     --brand-rgb: 168 85 247;
-    --bg-main: 2 2 2;
-    --bg-card: 5 5 5;
   }
 
   html {
-    font-family: 'Inter', 'Poppins', sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -21,6 +24,10 @@
     @apply bg-[rgb(var(--bg-main))] text-white;
     line-height: 1.6;
     letter-spacing: -0.01em;
+  }
+
+  #root {
+    min-height: 100vh;
   }
 
   /* Global border default */
@@ -66,5 +73,11 @@
 
   *::-webkit-scrollbar-thumb:hover {
     background: rgba(255,255,255,0.15);
+  }
+}
+
+@layer utilities {
+  .font-jakarta {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
   }
 }

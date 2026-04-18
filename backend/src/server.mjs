@@ -11,19 +11,44 @@ import { registerCashfreeWebhook } from '../webhooks/cashfree.js';
 
 const app = express();
 const httpServer = createServer(app);
-const allowedOrigins = process.env.FRONTEND_URL?.split(',') ?? '*';
+const allowedOrigins = (process.env.FRONTEND_URL ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+function matchesAllowedOrigin(origin, allowedOrigin) {
+  if (allowedOrigin === '*') return true;
+  if (!allowedOrigin.includes('*')) return origin === allowedOrigin;
+
+  const escapedPattern = allowedOrigin.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(`^${escapedPattern}$`).test(origin);
+}
+
+function corsOrigin(origin, callback) {
+  if (!origin) {
+    callback(null, true);
+    return;
+  }
+
+  if (allowedOrigins.length === 0 || allowedOrigins.some((allowedOrigin) => matchesAllowedOrigin(origin, allowedOrigin))) {
+    callback(null, true);
+    return;
+  }
+
+  callback(new Error(`CORS blocked for origin: ${origin}`));
+}
 
 const io = new Server(httpServer, {
   cors: {
-    origin: allowedOrigins,
+    origin: corsOrigin,
     credentials: true,
   },
 });
 
 app.use(
   cors({
-    origin: allowedOrigins,
-    credentials: true,
+    origin: "*",
+    credentials: false,
   }),
 );
 app.use(
@@ -146,6 +171,6 @@ app.get("/", (req, res) => {
 
 const PORT = process.env.PORT || 8080;
 
-app.listen(PORT, () => {
+httpServer.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });

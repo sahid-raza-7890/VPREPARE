@@ -71,7 +71,7 @@ export function useAuth() {
     return supabase.auth.verifyOtp({
       email,
       token,
-      type: 'email',
+      type: 'signup',
     });
   };
 

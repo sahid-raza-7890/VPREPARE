@@ -1,46 +1,62 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import DashboardLayout from './pages/Dashboard';
 import { AuthView } from './features/auth/AuthView';
 import { LandingView } from './features/landing/LandingView';
 import { useUserStore } from './store/userStore';
-import { useAuth } from './hooks/useAuth';
+import { supabase } from './lib/supabase';
+import type { Session } from '@supabase/supabase-js';
 
-const ACCENT_COLORS: Record<string, string> = {
-  purple: '#A855F7',
-  blue: '#3B82F6',
-  green: '#22c55e',
-  orange: '#F97316',
-  pink: '#EC4899',
-  cyan: '#06B6D4',
-};
+type AppPage = 'landing' | 'auth' | 'dashboard';
 
-const BG_THEMES: Record<string, { main: string; card: string }> = {
-  oled: { main: '2 2 2', card: '5 5 5' },
-  midnight: { main: '2 6 23', card: '9 14 36' },
-  charcoal: { main: '15 15 15', card: '24 24 24' },
-};
-
-const hexToRgbStr = (hex: string) => {
-  let cleanHex = hex.replace(/^#/, '');
-  if (cleanHex.length === 3) cleanHex = cleanHex.split('').map(c => c + c).join('');
-  const num = parseInt(cleanHex, 16);
-  return `${(num >> 16) & 255} ${(num >> 8) & 255} ${num & 255}`;
-};
+function isVerifiedSession(session: Session | null) {
+  return Boolean(session?.user?.email_confirmed_at);
+}
 
 export default function App() {
-  const { accentColor, bgFlavor, animationsEnabled } = useUserStore();
-  const { isAuthenticated, isLoading, signOut } = useAuth();
-  const [showAuth, setShowAuth] = useState(false);
+  const { animationsEnabled, setIsAuthenticated } = useUserStore();
+  const [page, setPage] = useState<AppPage>('landing');
+  const [isLoading, setIsLoading] = useState(true);
 
-  const selectedAccent = ACCENT_COLORS[accentColor] || '#A855F7';
-  const selectedBg = BG_THEMES[bgFlavor] || BG_THEMES.oled;
+  useEffect(() => {
+    let mounted = true;
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!mounted) return;
+      const verified = isVerifiedSession(session);
+      setIsAuthenticated(verified);
+      setPage(session ? (verified ? 'dashboard' : 'auth') : 'landing');
+      setIsLoading(false);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      const verified = isVerifiedSession(session);
+      setIsAuthenticated(verified);
+      setPage(session ? (verified ? 'dashboard' : 'auth') : 'landing');
+      setIsLoading(false);
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [setIsAuthenticated]);
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setIsAuthenticated(false);
+    setPage('landing');
+  };
 
   return (
     <div
       style={{
-        '--brand-rgb': hexToRgbStr(selectedAccent),
-        '--bg-main': selectedBg.main,
-        '--bg-card': selectedBg.card,
+        '--bg-main': '5 5 5',
+        '--bg-card': '17 17 17',
+        '--brand': '#A855F7',
+        '--brand-rgb': '168 85 247',
       } as React.CSSProperties}
       className={!animationsEnabled ? '[&_*]:!transition-none [&_*]:!animate-none [&_*]:!duration-0' : ''}
     >
@@ -51,12 +67,12 @@ export default function App() {
             <p className="mt-4 text-sm text-gray-400">Loading your workspace...</p>
           </div>
         </div>
-      ) : isAuthenticated ? (
-        <DashboardLayout onLogout={() => void signOut()} />
-      ) : showAuth ? (
-        <AuthView onLogin={() => setShowAuth(false)} />
+      ) : page === 'landing' ? (
+        <LandingView onGetStarted={() => setPage('auth')} />
+      ) : page === 'auth' ? (
+        <AuthView onSuccess={() => setPage('dashboard')} onBack={() => setPage('landing')} />
       ) : (
-        <LandingView onEnter={() => setShowAuth(true)} />
+        <DashboardLayout onLogout={() => void handleSignOut()} />
       )}
     </div>
   );
