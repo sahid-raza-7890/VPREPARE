@@ -11,10 +11,13 @@ import { registerCashfreeWebhook } from '../webhooks/cashfree.js';
 
 const app = express();
 const httpServer = createServer(app);
-const allowedOrigins = (process.env.FRONTEND_URL ?? '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://project2-production-6aa3.up.railway.app",
+  ...(process.env.FRONTEND_URL
+    ? process.env.FRONTEND_URL.split(',').map(o => o.trim())
+    : []),
+].filter(Boolean);
 
 function matchesAllowedOrigin(origin, allowedOrigin) {
   if (allowedOrigin === '*') return true;
@@ -30,12 +33,12 @@ function corsOrigin(origin, callback) {
     return;
   }
 
-  if (allowedOrigins.length === 0 || allowedOrigins.some((allowedOrigin) => matchesAllowedOrigin(origin, allowedOrigin))) {
+  if (allowedOrigins.includes(origin)) {
     callback(null, true);
     return;
   }
 
-  callback(new Error(`CORS blocked for origin: ${origin}`));
+  callback(new Error(`Not allowed by CORS: ${origin}`));
 }
 
 function isMissingStudySessionsTable(error) {

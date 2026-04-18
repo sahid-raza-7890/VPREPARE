@@ -37,17 +37,16 @@ export function useDashboardData() {
     let ignore = false;
 
     async function load() {
+      let nextWeeklyPoints: DashboardData['weeklyPoints'] = [];
+
       try {
         setIsLoading(true);
-        const [lai, transactions] = await Promise.all([
-          apiRequest<{ overall: number; history: DashboardData['laiHistory'] }>('/api/study/lai'),
-          supabase
-            .from('transactions')
-            .select('points, created_at')
-            .eq('user_id', userId)
-            .gt('points', 0)
-            .gte('created_at', startOfDay(new Date(Date.now() - 6 * 86400000)).toISOString()),
-        ]);
+        const transactionsQuery = await supabase
+          .from('transactions')
+          .select('points, created_at')
+          .eq('user_id', userId)
+          .gt('points', 0)
+          .gte('created_at', startOfDay(new Date(Date.now() - 6 * 86400000)).toISOString());
 
         const baseDates = Array.from({ length: 7 }, (_, index) => {
           const date = startOfDay(new Date(Date.now() - (6 - index) * 86400000));
@@ -59,7 +58,7 @@ export function useDashboardData() {
           };
         });
 
-        for (const tx of transactions.data ?? []) {
+        for (const tx of transactionsQuery.data ?? []) {
           const key = tx.created_at.slice(0, 10);
           const bucket = baseDates.find((item) => item.key === key);
           if (bucket) {
@@ -68,16 +67,24 @@ export function useDashboardData() {
           }
         }
 
+        nextWeeklyPoints = baseDates;
+
+        const lai = await apiRequest<{ overall: number; history: DashboardData['laiHistory'] }>('/api/study/lai');
+
         if (!ignore) {
           setData({
             overallLai: lai.overall,
             laiHistory: lai.history,
-            weeklyPoints: baseDates,
+            weeklyPoints: nextWeeklyPoints,
           });
           setError(null);
         }
       } catch (nextError) {
         if (!ignore) {
+          setData((current) => ({
+            ...current,
+            weeklyPoints: nextWeeklyPoints.length ? nextWeeklyPoints : current.weeklyPoints,
+          }));
           setError(nextError instanceof Error ? nextError.message : 'Failed to load dashboard data.');
         }
       } finally {

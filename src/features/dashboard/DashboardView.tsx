@@ -18,12 +18,12 @@ function laiColor(value: number) {
 
 export function DashboardView({ setActiveTab, setShowCalendarModal }: DashboardViewProps) {
   const { profile, user } = useAuth();
-  const { wallet } = useWalletData();
+  const { wallet, error: walletError } = useWalletData();
   const { overallLai, laiHistory, weeklyPoints, isLoading, error } = useDashboardData();
   const [liveStats, setLiveStats] = useState({ studying_now: 0, sessions_today: 0 });
   const [activityFeed, setActivityFeed] = useState<Array<{ message: string; pts: number; time: string }>>([]);
 
-  useSocket({
+  const { error: socketError } = useSocket({
     onLiveStats: setLiveStats,
     onActivity: (item) => setActivityFeed((current) => [item, ...current].slice(0, 6)),
   });
@@ -55,6 +55,14 @@ export function DashboardView({ setActiveTab, setShowCalendarModal }: DashboardV
 
       {error ? (
         <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>
+      ) : null}
+
+      {walletError ? (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{walletError}</div>
+      ) : null}
+
+      {socketError ? (
+        <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-100">{socketError}</div>
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">

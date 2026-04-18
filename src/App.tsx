@@ -1,44 +1,74 @@
-import React, { useEffect, useState } from 'react';
-import DashboardLayout from './pages/Dashboard';
-import { AuthView } from './features/auth/AuthView';
-import { LandingView } from './features/landing/LandingView';
-import { useUserStore } from './store/userStore';
+import { useEffect, useState } from 'react';
 import { supabase } from './lib/supabase';
-import type { Session } from '@supabase/supabase-js';
+import AuthView from './features/auth/AuthView';
+import DashboardLayout from './pages/Dashboard';
 
-type AppPage = 'landing' | 'auth' | 'dashboard';
+type Page = 'landing' | 'auth' | 'dashboard';
 
-function isVerifiedSession(session: Session | null) {
-  return Boolean(session?.user?.email_confirmed_at);
+const PENDING_SIGNUP_EMAIL_KEY = 'vp_pending_signup_email';
+
+function LandingScreen({ onStart }: { onStart: () => void }) {
+  return (
+    <div style={landingStyles.page}>
+      <div style={landingStyles.card}>
+        <h1 style={landingStyles.title}>Create your smarter version</h1>
+        <p style={landingStyles.subtitle}>
+          Sign up with email, password and OTP verification.
+        </p>
+        <button style={landingStyles.button} onClick={onStart}>
+          Create Account
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
-  const { animationsEnabled, setIsAuthenticated } = useUserStore();
-  const [page, setPage] = useState<AppPage>('landing');
+  const [page, setPage] = useState<Page>('landing');
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const boot = async () => {
+      const { data } = await supabase.auth.getSession();
       if (!mounted) return;
-      const verified = isVerifiedSession(session);
-      setIsAuthenticated(verified);
-      setPage(session ? (verified ? 'dashboard' : 'auth') : 'landing');
+
+      const session = data.session;
+      const pendingSignup = Boolean(localStorage.getItem(PENDING_SIGNUP_EMAIL_KEY));
+
+      if (!session) {
+        setPage('landing');
+      } else if (pendingSignup) {
+        // session unna, but signup OTP inka complete kaaledu
+        setPage('auth');
+      } else {
+        // verified / logged-in user
+        setPage('dashboard');
+      }
+
       setIsLoading(false);
-    });
+    };
+
+    void boot();
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
-      const verified = isVerifiedSession(session);
+
+      const pendingSignup = Boolean(localStorage.getItem(PENDING_SIGNUP_EMAIL_KEY));
+
       if (!session) {
         setPage('landing');
-      } else if (!verified) {
+      } else if (pendingSignup) {
+        // OTP verify mundu dashboard ki vellakudadhu
         setPage('auth');
+      } else {
+        // OTP verify ayyaka / normal sign-in ayyaka dashboard
+        setPage('dashboard');
       }
-      
+
       setIsLoading(false);
     });
 
@@ -46,38 +76,79 @@ export default function App() {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [setIsAuthenticated]);
+  }, []);
+
+  const handleAuthSuccess = () => {
+    // OTP verify success ayyaka pending flag clear cheyyali
+    localStorage.removeItem(PENDING_SIGNUP_EMAIL_KEY);
+    setPage('dashboard');
+  };
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
-    setIsAuthenticated(false);
+    localStorage.removeItem(PENDING_SIGNUP_EMAIL_KEY);
     setPage('landing');
   };
 
-  return (
-    <div
-      style={{
-        '--bg-main': '5 5 5',
-        '--bg-card': '17 17 17',
-        '--brand': '#A855F7',
-        '--brand-rgb': '168 85 247',
-      } as React.CSSProperties}
-      className={!animationsEnabled ? '[&_*]:!transition-none [&_*]:!animate-none [&_*]:!duration-0' : ''}
-    >
-      {isLoading ? (
-        <div className="min-h-screen bg-[rgb(var(--bg-main))] text-white flex items-center justify-center">
-          <div className="text-center">
-            <div className="mx-auto h-12 w-12 rounded-full border-2 border-white/10 border-t-white animate-spin" />
-            <p className="mt-4 text-sm text-gray-400">Loading your workspace...</p>
-          </div>
-        </div>
-      ) : page === 'landing' ? (
-        <LandingView onGetStarted={() => setPage('auth')} />
-      ) : page === 'auth' ? (
-        <AuthView onSuccess={() => setPage('dashboard')} onBack={() => setPage('landing')} />
-      ) : (
-        <DashboardLayout onLogout={() => void handleSignOut()} />
-      )}
-    </div>
-  );
+  if (isLoading) {
+    return (
+      <div style={landingStyles.page}>
+        <div style={landingStyles.card}>Loading...</div>
+      </div>
+    );
+  }
+
+  if (page === 'landing') {
+    return <LandingScreen onStart={() => setPage('auth')} />;
+  }
+
+  if (page === 'auth') {
+    return (
+      <AuthView
+        onSuccess={handleAuthSuccess}
+        onBack={() => setPage('landing')}
+      />
+    );
+  }
+
+  return <DashboardLayout onLogout={() => void handleSignOut()} />;
 }
+
+const landingStyles: Record<string, React.CSSProperties> = {
+  page: {
+    minHeight: '100vh',
+    display: 'grid',
+    placeItems: 'center',
+    background: '#0b1020',
+    color: '#fff',
+    padding: '24px',
+  },
+  card: {
+    width: '100%',
+    maxWidth: '520px',
+    background: '#121a2b',
+    border: '1px solid #26324d',
+    borderRadius: '20px',
+    padding: '28px',
+    boxSizing: 'border-box',
+    textAlign: 'center',
+  },
+  title: {
+    margin: 0,
+    fontSize: '40px',
+    lineHeight: 1.1,
+  },
+  subtitle: {
+    color: '#9bb0df',
+    margin: '12px 0 20px',
+  },
+  button: {
+    padding: '14px 18px',
+    borderRadius: '14px',
+    border: 'none',
+    background: '#78f7ff',
+    color: '#06111a',
+    fontWeight: 800,
+    cursor: 'pointer',
+  },
+};

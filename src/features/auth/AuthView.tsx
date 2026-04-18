@@ -1,26 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Mail, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { supabase } from '../../lib/supabase';
 
 type AuthMode = 'signup' | 'verify-otp' | 'signin';
 
-interface AuthViewProps {
+type AuthViewProps = {
   onSuccess: () => void;
-  onBack: () => void;
-}
-
-function isEmailConfirmed(emailConfirmedAt?: string | null) {
-  return Boolean(emailConfirmedAt);
-}
+  onBack?: () => void;
+};
 
 type SignUpForm = {
   name: string;
   email: string;
   password: string;
   confirmPassword: string;
-  college: string;
-  stream: string;
 };
 
 type SignInForm = {
@@ -28,694 +20,507 @@ type SignInForm = {
   password: string;
 };
 
-type SignUpErrors = Partial<Record<keyof SignUpForm, string>>;
-type SignInErrors = Partial<Record<keyof SignInForm, string>>;
+const PENDING_SIGNUP_EMAIL_KEY = 'vp_pending_signup_email';
 
-const STREAM_OPTIONS = [
-  'B.Tech',
-  'B.Sc',
-  'B.Com',
-  'B.A',
-  'B.Pharmacy',
-  'LLB',
-  'MBBS',
-  'MBA',
-  'MCA',
-  'BCA',
-  'Nursing',
-  'Intermediate',
-  'School',
-] as const;
-
-const initialSignUpForm: SignUpForm = {
-  name: '',
-  email: '',
-  password: '',
-  confirmPassword: '',
-  college: '',
-  stream: '',
-};
-
-const initialSignInForm: SignInForm = {
-  email: '',
-  password: '',
-};
-
-const logo = (
-  <span className="font-jakarta text-3xl font-black tracking-tight">
-    <span style={{ color: '#3B82F6' }}>V</span>
-    <span style={{ color: '#F97316' }}>prepa</span>
-    <span style={{ color: '#10B981' }}>R</span>
-    <span style={{ color: '#F97316' }}>e</span>
-  </span>
-);
-
-const isEmailValid = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-const isPasswordStrong = (password: string) => password.length >= 8 && /\d/.test(password);
-
-function validateSignUp(values: SignUpForm): SignUpErrors {
-  const errors: SignUpErrors = {};
-
-  if (values.name.trim().length < 2) errors.name = 'Enter at least 2 characters.';
-  if (!isEmailValid(values.email)) errors.email = 'Enter a valid email address.';
-  if (!isPasswordStrong(values.password)) errors.password = 'Password must be 8+ chars and include 1 number.';
-  if (values.confirmPassword !== values.password) errors.confirmPassword = 'Passwords do not match.';
-  if (!values.stream) errors.stream = 'Select your stream.';
-
-  return errors;
-}
-
-function validateSignIn(values: SignInForm): SignInErrors {
-  const errors: SignInErrors = {};
-  if (!isEmailValid(values.email)) errors.email = 'Enter a valid email address.';
-  if (!values.password) errors.password = 'Enter your password.';
-  return errors;
-}
-
-function FieldState({ valid }: { valid: boolean }) {
-  if (!valid) return null;
-
-  return <CheckCircle2 className="h-4 w-4 text-emerald-400" />;
-}
-
-function SpinnerLabel({ label }: { label: string }) {
-  return (
-    <span className="inline-flex items-center justify-center gap-2">
-      <RefreshCw className="h-4 w-4 animate-spin" />
-      {label}
-    </span>
-  );
-}
-
-export function AuthView({ onSuccess, onBack }: AuthViewProps) {
+export default function AuthView({ onSuccess, onBack }: AuthViewProps) {
   const [mode, setMode] = useState<AuthMode>('signup');
-  const [signUpForm, setSignUpForm] = useState<SignUpForm>(initialSignUpForm);
-  const [signInForm, setSignInForm] = useState<SignInForm>(initialSignInForm);
-  const [signUpErrors, setSignUpErrors] = useState<SignUpErrors>({});
-  const [signInErrors, setSignInErrors] = useState<SignInErrors>({});
-  const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [showSignInPassword, setShowSignInPassword] = useState(false);
+
+  const [signUpForm, setSignUpForm] = useState<SignUpForm>({
+    name: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+  });
+
+  const [signInForm, setSignInForm] = useState<SignInForm>({
+    email: '',
+    password: '',
+  });
+
+  const [otpDigits, setOtpDigits] = useState<string[]>(Array(6).fill(''));
   const [bannerError, setBannerError] = useState('');
   const [bannerSuccess, setBannerSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  const [otpDigits, setOtpDigits] = useState<string[]>(Array(6).fill(''));
-  const [resendCooldown, setResendCooldown] = useState(60);
-  const [otpShake, setOtpShake] = useState(false);
-  const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  const joinedOtp = otpDigits.join('');
+  const joinedOtp = useMemo(() => otpDigits.join(''), [otpDigits]);
 
   useEffect(() => {
-    if (mode !== 'verify-otp' || resendCooldown <= 0) return;
-
-    const timer = window.setInterval(() => {
-      setResendCooldown((current) => {
-        if (current <= 1) {
-          window.clearInterval(timer);
-          return 0;
-        }
-        return current - 1;
-      });
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => {
+      setResendCooldown((current) => current - 1);
     }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, [mode, resendCooldown]);
-
-  useEffect(() => {
-    if (mode === 'verify-otp') otpRefs.current[0]?.focus();
-  }, [mode]);
-
-  const validFields = useMemo(
-    () => ({
-      name: signUpForm.name.trim().length >= 2,
-      email: isEmailValid(signUpForm.email),
-      password: isPasswordStrong(signUpForm.password),
-      confirmPassword: signUpForm.confirmPassword.length > 0 && signUpForm.confirmPassword === signUpForm.password,
-    }),
-    [signUpForm],
-  );
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   const resetMessages = () => {
     setBannerError('');
     setBannerSuccess('');
   };
 
-  const updateSignUpField = (field: keyof SignUpForm, value: string) => {
-    setSignUpForm((current) => ({ ...current, [field]: value }));
-    if (Object.keys(signUpErrors).length > 0) {
-      setSignUpErrors(validateSignUp({ ...signUpForm, [field]: value }));
+  const validateEmail = (email: string) => /\S+@\S+\.\S+/.test(email);
+
+  const validateSignUp = (form: SignUpForm) => {
+    const errors: Record<string, string> = {};
+
+    if (!form.name.trim()) errors.name = 'Full name is required.';
+    if (!form.email.trim()) errors.email = 'Email is required.';
+    else if (!validateEmail(form.email.trim())) errors.email = 'Enter a valid email.';
+    if (!form.password) errors.password = 'Password is required.';
+    else if (form.password.length < 6) errors.password = 'Password must be at least 6 characters.';
+    if (!form.confirmPassword) errors.confirmPassword = 'Confirm password is required.';
+    else if (form.password !== form.confirmPassword) errors.confirmPassword = 'Passwords do not match.';
+
+    return errors;
+  };
+
+  const validateSignIn = (form: SignInForm) => {
+    const errors: Record<string, string> = {};
+
+    if (!form.email.trim()) errors.email = 'Email is required.';
+    else if (!validateEmail(form.email.trim())) errors.email = 'Enter a valid email.';
+    if (!form.password) errors.password = 'Password is required.';
+
+    return errors;
+  };
+
+  const handleSignUpChange =
+    (field: keyof SignUpForm) => (event: ChangeEvent<HTMLInputElement>) => {
+      setSignUpForm((current) => ({
+        ...current,
+        [field]: event.target.value,
+      }));
+    };
+
+  const handleSignInChange =
+    (field: keyof SignInForm) => (event: ChangeEvent<HTMLInputElement>) => {
+      setSignInForm((current) => ({
+        ...current,
+        [field]: event.target.value,
+      }));
+    };
+
+  const handleOtpChange = (index: number, value: string) => {
+    const clean = value.replace(/\D/g, '').slice(-1);
+    setOtpDigits((current) => {
+      const next = [...current];
+      next[index] = clean;
+      return next;
+    });
+
+    if (clean && index < 5) {
+      const nextInput = document.getElementById(`otp-${index + 1}`) as HTMLInputElement | null;
+      nextInput?.focus();
     }
-    resetMessages();
   };
 
-  const updateSignInField = (field: keyof SignInForm, value: string) => {
-    setSignInForm((current) => ({ ...current, [field]: value }));
-    if (Object.keys(signInErrors).length > 0) {
-      setSignInErrors(validateSignIn({ ...signInForm, [field]: value }));
+  const handleOtpKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Backspace' && !otpDigits[index] && index > 0) {
+      const prevInput = document.getElementById(`otp-${index - 1}`) as HTMLInputElement | null;
+      prevInput?.focus();
     }
-    resetMessages();
-  };
-
-  const handleSignUpBlur = (field: keyof SignUpForm) => {
-    setTouchedFields((current) => ({ ...current, [field]: true }));
-    setSignUpErrors(validateSignUp(signUpForm));
-  };
-
-  const handleSignInBlur = (field: keyof SignInForm) => {
-    setTouchedFields((current) => ({ ...current, [field]: true }));
-    setSignInErrors(validateSignIn(signInForm));
   };
 
   const handleSignUp = async () => {
-    const errors = validateSignUp(signUpForm);
-    setSignUpErrors(errors);
-    setTouchedFields({
-      name: true,
-      email: true,
-      password: true,
-      confirmPassword: true,
-      stream: true,
-    });
     resetMessages();
 
-    if (Object.keys(errors).length > 0) return;
+    const errors = validateSignUp(signUpForm);
+    if (Object.keys(errors).length > 0) {
+      setBannerError(Object.values(errors)[0]);
+      return;
+    }
 
     setIsSubmitting(true);
+
     const { error } = await supabase.auth.signUp({
       email: signUpForm.email.trim(),
       password: signUpForm.password,
       options: {
         data: {
           name: signUpForm.name.trim(),
-          college: signUpForm.college.trim(),
-          stream: signUpForm.stream,
         },
       },
     });
+
     setIsSubmitting(false);
 
     if (error) {
-      setBannerError(error.message);
+      setBannerError(error.message || 'Signup failed.');
       return;
     }
 
+    localStorage.setItem(PENDING_SIGNUP_EMAIL_KEY, signUpForm.email.trim());
     setOtpDigits(Array(6).fill(''));
     setResendCooldown(60);
     setMode('verify-otp');
     setBannerSuccess('Account created. Check your email for the 6-digit OTP.');
-    return;
   };
 
   const handleVerifyOtp = async () => {
     resetMessages();
-    if (joinedOtp.length !== 6) return;
+
+    if (joinedOtp.length !== 6) {
+      setBannerError('Enter the 6-digit OTP.');
+      return;
+    }
 
     setIsVerifying(true);
-    const { data, error } = await supabase.auth.verifyOtp({
+
+    const { error } = await supabase.auth.verifyOtp({
       email: signUpForm.email.trim(),
       token: joinedOtp,
-      type: 'signUp',
+      type: 'signup',
     });
+
     setIsVerifying(false);
 
     if (error) {
-      setBannerError('Invalid or expired OTP. Try again.');
+      setBannerError(error.message || 'Invalid or expired OTP. Try again.');
       return;
     }
 
+    localStorage.removeItem(PENDING_SIGNUP_EMAIL_KEY);
     onSuccess();
-  };
-
-  const handleSignIn = async () => {
-    const errors = validateSignIn(signInForm);
-    setSignInErrors(errors);
-    setTouchedFields({ email: true, password: true });
-    resetMessages();
-
-    if (Object.keys(errors).length > 0) return;
-
-    setIsSubmitting(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: signInForm.email.trim(),
-      password: signInForm.password,
-    });
-    setIsSubmitting(false);
-
-    if (error) {
-      setBannerError('Invalid email or password');
-      return;
-    }
-
-    onSuccess();
-  };
-
-  const handleForgotPassword = async () => {
-    resetMessages();
-    if (!isEmailValid(signInForm.email)) {
-      setBannerError('Enter your email first to receive a reset link.');
-      setSignInErrors((current) => ({ ...current, email: 'Enter a valid email address.' }));
-      return;
-    }
-
-    const { error } = await supabase.auth.resetPasswordForEmail(signInForm.email.trim());
-    if (error) {
-      setBannerError(error.message);
-      return;
-    }
-
-    setBannerSuccess('Reset link sent to your email.');
   };
 
   const handleResendOtp = async () => {
-    if (resendCooldown > 0) return;
-
     resetMessages();
+
+    const email = signUpForm.email.trim();
+    if (!email) {
+      setBannerError('Email is missing.');
+      return;
+    }
+
     setIsResending(true);
+
     const { error } = await supabase.auth.resend({
       type: 'signup',
-      email: signUpForm.email.trim(),
+      email,
     });
+
     setIsResending(false);
 
     if (error) {
-      setBannerError(error.message);
+      setBannerError(error.message || 'Could not resend OTP.');
       return;
     }
 
     setResendCooldown(60);
-    setBannerSuccess('A fresh OTP is on the way.');
+    setBannerSuccess('A fresh OTP was sent to your email.');
   };
 
-  const handleOtpChange = (index: number, event: ChangeEvent<HTMLInputElement>) => {
-    const value = event.target.value.replace(/\D/g, '').slice(-1);
-    if (!value && event.target.value !== '') return;
-
-    setOtpDigits((current) => {
-      const next = [...current];
-      next[index] = value;
-      return next;
-    });
-
-    if (value && index < otpRefs.current.length - 1) otpRefs.current[index + 1]?.focus();
+  const handleSignIn = async () => {
     resetMessages();
-  };
 
-  const handleOtpKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Backspace' && !otpDigits[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
+    const errors = validateSignIn(signInForm);
+    if (Object.keys(errors).length > 0) {
+      setBannerError(Object.values(errors)[0]);
+      return;
     }
 
-    if (event.key === 'ArrowLeft' && index > 0) otpRefs.current[index - 1]?.focus();
-    if (event.key === 'ArrowRight' && index < otpRefs.current.length - 1) otpRefs.current[index + 1]?.focus();
+    setIsSubmitting(true);
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: signInForm.email.trim(),
+      password: signInForm.password,
+    });
+
+    setIsSubmitting(false);
+
+    if (error) {
+      setBannerError(error.message || 'Login failed.');
+      return;
+    }
+
+    onSuccess();
   };
 
-  const handleOtpPaste = (event: ClipboardEvent<HTMLInputElement>) => {
-    event.preventDefault();
-    const pasted = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (!pasted) return;
-
-    const nextDigits = Array(6)
-      .fill('')
-      .map((_, index) => pasted[index] ?? '');
-    setOtpDigits(nextDigits);
-
-    const nextFocusIndex = Math.min(pasted.length, 5);
-    otpRefs.current[nextFocusIndex]?.focus();
+  const switchToSignIn = () => {
     resetMessages();
+    setMode('signin');
   };
 
-  const switchMode = (nextMode: AuthMode) => {
-    setMode(nextMode);
+  const switchToSignUp = () => {
     resetMessages();
-    setTouchedFields({});
-    setSignUpErrors({});
-    setSignInErrors({});
+    setMode('signup');
+  };
+
+  const backToSignupFromOtp = () => {
+    resetMessages();
+    setMode('signup');
+    setOtpDigits(Array(6).fill(''));
   };
 
   return (
-    <div className="min-h-screen bg-[rgb(var(--bg-main))] text-white">
-      <style>{`
-        @keyframes auth-shake {
-          0%, 100% { transform: translateX(0); }
-          20% { transform: translateX(-8px); }
-          40% { transform: translateX(8px); }
-          60% { transform: translateX(-6px); }
-          80% { transform: translateX(6px); }
-        }
-      `}</style>
+    <div style={styles.page}>
+      <div style={styles.card}>
+        {onBack ? (
+          <button style={styles.backButton} onClick={onBack} type="button">
+            ← Back
+          </button>
+        ) : null}
 
-      <div className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(168,85,247,0.16),transparent_32%),radial-gradient(circle_at_85%_20%,rgba(59,130,246,0.14),transparent_26%),radial-gradient(circle_at_bottom_right,rgba(16,185,129,0.12),transparent_22%)]" />
-        <div className="absolute inset-0 opacity-[0.08] bg-[linear-gradient(to_right,rgba(255,255,255,0.16)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.16)_1px,transparent_1px)] [background-size:32px_32px]" />
+        {mode === 'signup' && (
+          <>
+            <h1 style={styles.title}>Create your smarter version</h1>
+            <p style={styles.subtitle}>Create Account</p>
 
-        <div className="relative mx-auto grid min-h-screen max-w-7xl items-center gap-8 px-5 py-8 md:px-8 lg:grid-cols-[1.05fr_0.95fr] lg:px-10">
-          <aside className="hidden h-full min-h-[720px] rounded-[2rem] border border-white/10 bg-[linear-gradient(160deg,rgba(10,10,10,0.96),rgba(18,18,28,0.92))] p-10 lg:flex lg:flex-col lg:justify-between">
-            <div>
-              <div className="inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-[0.24em] text-white/70">
-                {logo}
-              </div>
-              <h2 className="mt-10 max-w-lg font-jakarta text-5xl font-black tracking-tight text-white">
-                Build your proof-of-learning identity from day one.
-              </h2>
-              <p className="mt-5 max-w-xl text-sm leading-7 text-gray-400">
-                Start with a verified account, unlock payouts, and keep your study streak moving across courses, arena battles,
-                revisions, and rewards.
-              </p>
-            </div>
+            {bannerError ? <div style={styles.errorBox}>{bannerError}</div> : null}
+            {bannerSuccess ? <div style={styles.successBox}>{bannerSuccess}</div> : null}
 
-            <div className="grid gap-4">
-              {[
-                ['12,450+', 'students'],
-                ['₹2.3L', 'earned this month'],
-                ['4.8★', 'average rating'],
-              ].map(([value, label], index) => (
-                <div
-                  key={label}
-                  className="animate-[slide-up-fade_0.4s_ease-out] rounded-3xl border border-white/10 bg-white/[0.04] p-5"
-                  style={{ animationDelay: `${index * 90}ms` }}
-                >
-                  <p className="font-jakarta text-3xl font-black text-white">{value}</p>
-                  <p className="mt-2 text-sm text-gray-400">{label}</p>
-                </div>
+            <label style={styles.label}>Full Name</label>
+            <input
+              style={styles.input}
+              value={signUpForm.name}
+              onChange={handleSignUpChange('name')}
+              placeholder="Enter your name"
+            />
+
+            <label style={styles.label}>Email</label>
+            <input
+              style={styles.input}
+              value={signUpForm.email}
+              onChange={handleSignUpChange('email')}
+              placeholder="Enter your email"
+            />
+
+            <label style={styles.label}>Password</label>
+            <input
+              style={styles.input}
+              type="password"
+              value={signUpForm.password}
+              onChange={handleSignUpChange('password')}
+              placeholder="Enter password"
+            />
+
+            <label style={styles.label}>Confirm Password</label>
+            <input
+              style={styles.input}
+              type="password"
+              value={signUpForm.confirmPassword}
+              onChange={handleSignUpChange('confirmPassword')}
+              placeholder="Confirm password"
+            />
+
+            <button style={styles.primaryButton} onClick={handleSignUp} disabled={isSubmitting}>
+              {isSubmitting ? 'Creating account...' : 'Create Account'}
+            </button>
+
+            <p style={styles.footerText}>
+              Already smarter?{' '}
+              <button style={styles.linkButton} type="button" onClick={switchToSignIn}>
+                Sign In
+              </button>
+            </p>
+          </>
+        )}
+
+        {mode === 'verify-otp' && (
+          <>
+            <h1 style={styles.title}>Verify your email</h1>
+            <p style={styles.subtitle}>We sent a 6-digit code to {signUpForm.email}</p>
+
+            {bannerError ? <div style={styles.errorBox}>{bannerError}</div> : null}
+            {bannerSuccess ? <div style={styles.successBox}>{bannerSuccess}</div> : null}
+
+            <div style={styles.otpRow}>
+              {otpDigits.map((digit, index) => (
+                <input
+                  key={index}
+                  id={`otp-${index}`}
+                  style={styles.otpInput}
+                  value={digit}
+                  onChange={(event) => handleOtpChange(index, event.target.value)}
+                  onKeyDown={(event) => handleOtpKeyDown(index, event)}
+                  maxLength={1}
+                  inputMode="numeric"
+                />
               ))}
             </div>
-          </aside>
 
-          <section className="mx-auto w-full max-w-md animate-[slide-up-fade_0.4s_ease-out]">
-            <div className="rounded-3xl border border-white/10 bg-[rgb(var(--bg-card))] p-8 shadow-2xl md:p-10">
-              <button
-                type="button"
-                onClick={mode === 'verify-otp' ? () => switchMode('signup') : onBack}
-                className="mb-8 inline-flex items-center gap-2 text-sm text-gray-400 transition hover:text-white"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                {mode === 'verify-otp' ? 'Change email' : 'Back to landing'}
+            <button style={styles.primaryButton} onClick={handleVerifyOtp} disabled={isVerifying}>
+              {isVerifying ? 'Verifying...' : 'Verify & Continue'}
+            </button>
+
+            <button
+              style={styles.secondaryButton}
+              type="button"
+              onClick={handleResendOtp}
+              disabled={isResending || resendCooldown > 0}
+            >
+              {isResending
+                ? 'Sending...'
+                : resendCooldown > 0
+                  ? `Resend OTP in ${resendCooldown}s`
+                  : 'Resend OTP'}
+            </button>
+
+            <button style={styles.linkButton} type="button" onClick={backToSignupFromOtp}>
+              Change email
+            </button>
+          </>
+        )}
+
+        {mode === 'signin' && (
+          <>
+            <h1 style={styles.title}>Already smarter</h1>
+            <p style={styles.subtitle}>Login or sign in</p>
+
+            {bannerError ? <div style={styles.errorBox}>{bannerError}</div> : null}
+            {bannerSuccess ? <div style={styles.successBox}>{bannerSuccess}</div> : null}
+
+            <label style={styles.label}>Email</label>
+            <input
+              style={styles.input}
+              value={signInForm.email}
+              onChange={handleSignInChange('email')}
+              placeholder="Enter your email"
+            />
+
+            <label style={styles.label}>Password</label>
+            <input
+              style={styles.input}
+              type="password"
+              value={signInForm.password}
+              onChange={handleSignInChange('password')}
+              placeholder="Enter password"
+            />
+
+            <button style={styles.primaryButton} onClick={handleSignIn} disabled={isSubmitting}>
+              {isSubmitting ? 'Signing in...' : 'Login'}
+            </button>
+
+            <p style={styles.footerText}>
+              New here?{' '}
+              <button style={styles.linkButton} type="button" onClick={switchToSignUp}>
+                Create Account
               </button>
-
-              <div key={mode} className="animate-[slide-up-fade_0.3s_ease-out]">
-                {mode !== 'verify-otp' ? (
-                  <>
-                    <div className="mb-3">{logo}</div>
-                    <h1 className="font-jakarta text-4xl font-black tracking-tight text-white">
-                      {mode === 'signup' ? 'Create your smarter version' : 'Already smarter?'}
-                    </h1>
-                    <p className="mt-2 inline-flex items-center gap-2 text-lg font-bold text-[var(--brand)]">
-                      <ArrowRight className="h-5 w-5" />
-                      {mode === 'signup' ? 'Create Account' : 'Sign In'}
-                    </p>
-                    <p className="mt-4 text-sm leading-6 text-gray-400">
-                      {mode === 'signup'
-                        ? 'Join lakhs of students earning while learning'
-                        : 'Welcome back. Your streak is waiting!'}
-                    </p>
-                  </>
-                ) : (
-                  <div className="text-center">
-                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[rgba(var(--brand-rgb),0.15)] text-[var(--brand)]">
-                      <Mail className="h-8 w-8" />
-                    </div>
-                    <h1 className="mt-6 font-jakarta text-4xl font-black tracking-tight text-white">Verify your email</h1>
-                    <p className="mt-3 text-sm leading-6 text-gray-400">We sent a 6-digit code to {signUpForm.email}</p>
-                  </div>
-                )}
-
-                {bannerError ? (
-                  <div className="mt-6 rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">
-                    {bannerError}
-                  </div>
-                ) : null}
-
-                {bannerSuccess ? (
-                  <div className="mt-6 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
-                    {bannerSuccess}
-                  </div>
-                ) : null}
-
-                {mode === 'signup' ? (
-                  <div className="mt-8 space-y-4">
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-semibold text-white">Full Name</span>
-                      <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 transition focus-within:border-[rgba(var(--brand-rgb),0.65)]">
-                        <input
-                          type="text"
-                          value={signUpForm.name}
-                          onChange={(event) => updateSignUpField('name', event.target.value)}
-                          onBlur={() => handleSignUpBlur('name')}
-                          placeholder="Your full name"
-                          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
-                        />
-                        <FieldState valid={validFields.name} />
-                      </div>
-                      {touchedFields.name && signUpErrors.name ? (
-                        <p className="mt-2 text-xs text-red-400">{signUpErrors.name}</p>
-                      ) : null}
-                    </label>
-
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-semibold text-white">Email</span>
-                      <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 transition focus-within:border-[rgba(var(--brand-rgb),0.65)]">
-                        <input
-                          type="email"
-                          value={signUpForm.email}
-                          onChange={(event) => updateSignUpField('email', event.target.value)}
-                          onBlur={() => handleSignUpBlur('email')}
-                          placeholder="your@email.com"
-                          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
-                        />
-                        <FieldState valid={validFields.email} />
-                      </div>
-                      {touchedFields.email && signUpErrors.email ? (
-                        <p className="mt-2 text-xs text-red-400">{signUpErrors.email}</p>
-                      ) : null}
-                    </label>
-
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-semibold text-white">Password</span>
-                      <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 transition focus-within:border-[rgba(var(--brand-rgb),0.65)]">
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          value={signUpForm.password}
-                          onChange={(event) => updateSignUpField('password', event.target.value)}
-                          onBlur={() => handleSignUpBlur('password')}
-                          placeholder="Minimum 8 characters"
-                          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
-                        />
-                        <FieldState valid={validFields.password} />
-                        <button type="button" onClick={() => setShowPassword((current) => !current)} className="text-gray-400 transition hover:text-white">
-                          {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
-                      </div>
-                      {touchedFields.password && signUpErrors.password ? (
-                        <p className="mt-2 text-xs text-red-400">{signUpErrors.password}</p>
-                      ) : null}
-                    </label>
-
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-semibold text-white">Confirm Password</span>
-                      <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 transition focus-within:border-[rgba(var(--brand-rgb),0.65)]">
-                        <input
-                          type={showConfirmPassword ? 'text' : 'password'}
-                          value={signUpForm.confirmPassword}
-                          onChange={(event) => updateSignUpField('confirmPassword', event.target.value)}
-                          onBlur={() => handleSignUpBlur('confirmPassword')}
-                          placeholder="Confirm your password"
-                          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
-                        />
-                        <FieldState valid={validFields.confirmPassword} />
-                        <button
-                          type="button"
-                          onClick={() => setShowConfirmPassword((current) => !current)}
-                          className="text-gray-400 transition hover:text-white"
-                        >
-                          {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
-                      </div>
-                      {touchedFields.confirmPassword && signUpErrors.confirmPassword ? (
-                        <p className="mt-2 text-xs text-red-400">{signUpErrors.confirmPassword}</p>
-                      ) : null}
-                    </label>
-
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-semibold text-white">College Name</span>
-                      <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 transition focus-within:border-[rgba(var(--brand-rgb),0.65)]">
-                        <input
-                          type="text"
-                          value={signUpForm.college}
-                          onChange={(event) => updateSignUpField('college', event.target.value)}
-                          placeholder="Your college"
-                          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
-                        />
-                      </div>
-                    </label>
-
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-semibold text-white">Stream</span>
-                      <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 transition focus-within:border-[rgba(var(--brand-rgb),0.65)]">
-                        <select
-                          value={signUpForm.stream}
-                          onChange={(event) => updateSignUpField('stream', event.target.value)}
-                          onBlur={() => handleSignUpBlur('stream')}
-                          className="w-full bg-transparent text-sm text-white outline-none"
-                        >
-                          <option value="" className="bg-[#111111] text-gray-400">
-                            Select your stream
-                          </option>
-                          {STREAM_OPTIONS.map((stream) => (
-                            <option key={stream} value={stream} className="bg-[#111111] text-white">
-                              {stream}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      {touchedFields.stream && signUpErrors.stream ? (
-                        <p className="mt-2 text-xs text-red-400">{signUpErrors.stream}</p>
-                      ) : null}
-                    </label>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleSignUp()}
-                      disabled={isSubmitting}
-                      className="w-full rounded-xl bg-[var(--brand)] px-5 py-4 text-sm font-black text-white transition hover:scale-[1.02] hover:shadow-[0_0_32px_rgba(var(--brand-rgb),0.35)] disabled:cursor-not-allowed disabled:opacity-70"
-                    >
-                      {isSubmitting ? <SpinnerLabel label="Creating account..." /> : <span>Create Account →</span>}
-                    </button>
-
-                    <p className="text-center text-sm text-gray-400">
-                      Already smarter?{' '}
-                      <button type="button" onClick={() => switchMode('signin')} className="font-semibold text-[var(--brand)]">
-                        Sign In →
-                      </button>
-                    </p>
-                  </div>
-                ) : null}
-
-                {mode === 'verify-otp' ? (
-                  <div className="mt-8">
-                    <div
-                      className="flex justify-between gap-2"
-                      style={otpShake ? { animation: 'auth-shake 0.42s ease-in-out' } : undefined}
-                    >
-                      {otpDigits.map((digit, index) => (
-                        <input
-                          key={index}
-                          ref={(element) => {
-                            otpRefs.current[index] = element;
-                          }}
-                          value={digit}
-                          onChange={(event) => handleOtpChange(index, event)}
-                          onKeyDown={(event) => handleOtpKeyDown(index, event)}
-                          onPaste={handleOtpPaste}
-                          inputMode="numeric"
-                          maxLength={1}
-                          className="h-14 w-12 rounded-xl border border-white/20 bg-white/5 text-center text-xl font-black text-white outline-none transition-all focus:border-[var(--brand)]"
-                        />
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleVerifyOtp()}
-                      disabled={joinedOtp.length !== 6 || isVerifying}
-                      className="mt-6 w-full rounded-xl bg-[var(--brand)] px-5 py-4 text-sm font-black text-white transition hover:scale-[1.02] hover:shadow-[0_0_32px_rgba(var(--brand-rgb),0.35)] disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {isVerifying ? <SpinnerLabel label="Verifying..." /> : <span>Verify & Continue →</span>}
-                    </button>
-
-                    <div className="mt-5 text-center text-sm text-gray-400">
-                      <p>Didn't receive code?</p>
-                      <button
-                        type="button"
-                        onClick={() => void handleResendOtp()}
-                        disabled={resendCooldown > 0 || isResending}
-                        className="mt-2 font-semibold text-white/80 transition hover:text-white disabled:cursor-not-allowed disabled:text-gray-500"
-                      >
-                        {isResending ? 'Sending...' : resendCooldown > 0 ? `Resend in ${resendCooldown}s...` : 'Resend OTP'}
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => switchMode('signup')}
-                      className="mt-6 inline-flex items-center gap-2 text-sm text-gray-400 transition hover:text-white"
-                    >
-                      <ArrowLeft className="h-4 w-4" />
-                      Change email
-                    </button>
-                  </div>
-                ) : null}
-
-                {mode === 'signin' ? (
-                  <div className="mt-8 space-y-4">
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-semibold text-white">Email</span>
-                      <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 transition focus-within:border-[rgba(var(--brand-rgb),0.65)]">
-                        <input
-                          type="email"
-                          value={signInForm.email}
-                          onChange={(event) => updateSignInField('email', event.target.value)}
-                          onBlur={() => handleSignInBlur('email')}
-                          placeholder="your@email.com"
-                          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
-                        />
-                      </div>
-                      {touchedFields.email && signInErrors.email ? (
-                        <p className="mt-2 text-xs text-red-400">{signInErrors.email}</p>
-                      ) : null}
-                    </label>
-
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-semibold text-white">Password</span>
-                      <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 transition focus-within:border-[rgba(var(--brand-rgb),0.65)]">
-                        <input
-                          type={showSignInPassword ? 'text' : 'password'}
-                          value={signInForm.password}
-                          onChange={(event) => updateSignInField('password', event.target.value)}
-                          onBlur={() => handleSignInBlur('password')}
-                          placeholder="Enter your password"
-                          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
-                        />
-                        <button type="button" onClick={() => setShowSignInPassword((current) => !current)} className="text-gray-400 transition hover:text-white">
-                          {showSignInPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
-                      </div>
-                      {touchedFields.password && signInErrors.password ? (
-                        <p className="mt-2 text-xs text-red-400">{signInErrors.password}</p>
-                      ) : null}
-                    </label>
-
-                    <div className="flex justify-end">
-                      <button type="button" onClick={() => void handleForgotPassword()} className="text-sm text-[var(--brand)] transition hover:text-white">
-                        Forgot password?
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleSignIn()}
-                      disabled={isSubmitting}
-                      className="w-full rounded-xl bg-[var(--brand)] px-5 py-4 text-sm font-black text-white transition hover:scale-[1.02] hover:shadow-[0_0_32px_rgba(var(--brand-rgb),0.35)] disabled:cursor-not-allowed disabled:opacity-70"
-                    >
-                      {isSubmitting ? <SpinnerLabel label="Signing in..." /> : <span>Sign In →</span>}
-                    </button>
-
-                    <p className="text-center text-sm text-gray-400">
-                      New here?{' '}
-                      <button type="button" onClick={() => switchMode('signup')} className="font-semibold text-[var(--brand)]">
-                        Create Account →
-                      </button>
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </section>
-        </div>
+            </p>
+          </>
+        )}
       </div>
     </div>
   );
 }
+
+const styles: Record<string, React.CSSProperties> = {
+  page: {
+    minHeight: '100vh',
+    display: 'grid',
+    placeItems: 'center',
+    background: '#0b1020',
+    color: '#fff',
+    padding: '24px',
+  },
+  card: {
+    width: '100%',
+    maxWidth: '460px',
+    background: '#121a2b',
+    border: '1px solid #26324d',
+    borderRadius: '20px',
+    padding: '28px',
+    boxSizing: 'border-box',
+  },
+  backButton: {
+    background: 'transparent',
+    color: '#9fb3ff',
+    border: 'none',
+    marginBottom: '12px',
+    cursor: 'pointer',
+  },
+  title: {
+    margin: 0,
+    fontSize: '36px',
+    lineHeight: 1.1,
+  },
+  subtitle: {
+    color: '#8ea1d4',
+    marginBottom: '20px',
+  },
+  label: {
+    display: 'block',
+    marginTop: '12px',
+    marginBottom: '8px',
+    fontWeight: 600,
+  },
+  input: {
+    width: '100%',
+    padding: '14px 16px',
+    borderRadius: '14px',
+    border: '1px solid #33405f',
+    background: '#0f1627',
+    color: '#fff',
+    boxSizing: 'border-box',
+    marginBottom: '8px',
+  },
+  otpRow: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(6, 1fr)',
+    gap: '10px',
+    marginBottom: '18px',
+  },
+  otpInput: {
+    width: '100%',
+    height: '56px',
+    textAlign: 'center',
+    fontSize: '22px',
+    borderRadius: '14px',
+    border: '1px solid #33405f',
+    background: '#0f1627',
+    color: '#fff',
+    boxSizing: 'border-box',
+  },
+  primaryButton: {
+    width: '100%',
+    padding: '14px 16px',
+    borderRadius: '14px',
+    border: 'none',
+    background: '#78f7ff',
+    color: '#06111a',
+    fontWeight: 800,
+    cursor: 'pointer',
+    marginTop: '12px',
+  },
+  secondaryButton: {
+    width: '100%',
+    padding: '14px 16px',
+    borderRadius: '14px',
+    border: '1px solid #33405f',
+    background: 'transparent',
+    color: '#fff',
+    fontWeight: 700,
+    cursor: 'pointer',
+    marginTop: '10px',
+  },
+  linkButton: {
+    background: 'transparent',
+    border: 'none',
+    color: '#8ab4ff',
+    cursor: 'pointer',
+    padding: 0,
+  },
+  footerText: {
+    textAlign: 'center',
+    marginTop: '18px',
+    color: '#c7d2f0',
+  },
+  errorBox: {
+    background: '#3a1620',
+    color: '#ffb3c0',
+    border: '1px solid #6a2634',
+    padding: '12px 14px',
+    borderRadius: '14px',
+    marginBottom: '14px',
+  },
+  successBox: {
+    background: '#16392b',
+    color: '#b7f5d1',
+    border: '1px solid #2b6b4a',
+    padding: '12px 14px',
+    borderRadius: '14px',
+    marginBottom: '14px',
+  },
+};
