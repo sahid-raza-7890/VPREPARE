@@ -27,6 +27,16 @@ const GoogleIcon = () => (
   </svg>
 );
 
+const InputField = ({ icon: Icon, label, ...props }: any) => (
+  <div className="group">
+    <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1.5 ml-1 transition-colors group-focus-within:text-brand">{label}</label>
+    <div className="relative">
+      <Icon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+      <input {...props} className="w-full h-12 sm:h-14 bg-white/5 border border-white/10 rounded-2xl pl-12 pr-4 text-sm font-bold text-white placeholder:text-gray-600 focus:outline-none focus:border-brand/50 focus:bg-white/[0.08] transition-all min-h-[44px]" style={{ fontSize: '16px' }} />
+    </div>
+  </div>
+);
+
 export default function AuthView({ onSuccess, onBack }: AuthViewProps) {
   const store = useUserStore();
   const [mode, setMode] = useState<AuthMode>('signin');
@@ -103,17 +113,6 @@ export default function AuthView({ onSuccess, onBack }: AuthViewProps) {
     onSuccess();
   };
 
-  const handleDevLogin = () => {
-    store.setIsAuthenticated(true);
-    store.setCurrentPoints(2500);
-    store.setStreakDays(42);
-    store.setStreakFreezes(3);
-    store.updateLaiScores(() => ({ engagement: 92, quiz: 88, consistency: 100, retention: 85 }));
-    store.setIsAdmin(true);
-    localStorage.setItem('vp_test_mode_auth', 'true');
-    onSuccess();
-  };
-
   const handleResendOtp = async () => {
     resetMessages();
     const { error } = await supabase.auth.resend({ type: 'signup', email: signUpForm.email.trim() });
@@ -138,16 +137,6 @@ export default function AuthView({ onSuccess, onBack }: AuthViewProps) {
       <div className="flex-1 h-px bg-white/10" />
       <span className="text-[10px] font-bold text-gray-600 uppercase tracking-widest">or use email</span>
       <div className="flex-1 h-px bg-white/10" />
-    </div>
-  );
-
-  const InputField = ({ icon: Icon, label, ...props }: any) => (
-    <div className="group">
-      <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1.5 ml-1 transition-colors group-focus-within:text-brand">{label}</label>
-      <div className="relative">
-        <Icon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-        <input {...props} className="w-full h-12 sm:h-14 bg-white/5 border border-white/10 rounded-2xl pl-12 pr-4 text-sm font-bold text-white placeholder:text-gray-600 focus:outline-none focus:border-brand/50 focus:bg-white/[0.08] transition-all min-h-[44px]" style={{ fontSize: '16px' }} />
-      </div>
     </div>
   );
 
@@ -240,14 +229,6 @@ export default function AuthView({ onSuccess, onBack }: AuthViewProps) {
                   <p className="text-center text-gray-500 text-xs sm:text-sm font-bold mt-4">
                     New here? <button onClick={() => { resetMessages(); setMode('signup'); }} className="text-brand hover:underline">Create account</button>
                   </p>
-
-                  {import.meta.env.VITE_ENABLE_TEST_MODE === 'true' && (
-                    <div className="mt-6 pt-6 border-t border-white/5">
-                      <button onClick={handleDevLogin} className="w-full h-12 bg-white/5 border border-brand/30 text-brand rounded-2xl font-bold text-xs flex items-center justify-center gap-2 hover:bg-brand/10 transition-colors min-h-[44px]">
-                        <Zap className="w-4 h-4" /> Dev Bypass (Test Mode)
-                      </button>
-                    </div>
-                  )}
                 </div>
               </motion.div>
             )}

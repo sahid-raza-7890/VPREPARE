@@ -59,10 +59,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {NAV_ITEMS.filter(item => item.id !== 'admin' || isAdmin).map((item) => {
 
           const isActive = activeTab === item.id;
+          const isComingSoon = item.id === 'storybooks';
+
           return (
             <button 
               key={item.id} 
+              disabled={isComingSoon}
               onClick={() => {
+                if (isComingSoon) return;
                 setActiveTab(item.id);
                 setIsMobileMenuOpen(false);
                 if (item.id === 'courses') setCourseView?.('catalog');
@@ -71,6 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               // Make active tab use the dynamic color variable too!
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all duration-300 group
                 ${isActive ? 'text-white border shadow-lg' : 'text-gray-400 hover:bg-white/5 hover:text-white border border-transparent'}
+                ${isComingSoon ? 'opacity-50 cursor-not-allowed hover:bg-transparent hover:text-gray-500' : ''}
               `}
               style={isActive ? {
                 backgroundColor: 'rgba(var(--brand-rgb), 0.15)',
@@ -85,7 +90,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 {item.icon}
               </svg>
-              {item.label}
+              <span className="flex-1 text-left">{item.label}</span>
+              {isComingSoon && <span className="text-[9px] bg-white/10 px-2 py-0.5 rounded-full uppercase tracking-wider text-gray-500">Soon</span>}
             </button>
           );
         })}
