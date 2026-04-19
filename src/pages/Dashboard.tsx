@@ -40,7 +40,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
-  const weekBest = Math.max(...weeklyData.map(d => d.pts));
+
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#050505] text-white font-jakarta selection:bg-brand/30">

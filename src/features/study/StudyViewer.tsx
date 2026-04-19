@@ -1,13 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Button } from '../../components/ui/Button';
-import { Progress } from '../../components/ui/Progress';
-import { Card, CardContent } from '../../components/ui/Card';
-import { useBehavioralTracking } from '../../hooks/useBehavioralTracking';
-import { useAuth } from '../../hooks/useAuth';
-import { supabase } from '../../lib/supabase';
 import { 
-  ArrowLeft, Eye, Timer, CheckCircle, Menu, X, 
+  ArrowLeft, Menu, X, 
   Terminal, BookOpen, ChevronRight, Zap, Play 
 } from 'lucide-react';
 
