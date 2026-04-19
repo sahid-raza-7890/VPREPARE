@@ -51,6 +51,11 @@ export interface UserProfile {
   skillsHave: string[];
   skillsWant: string[];
   learningGoals: string[];
+
+  // 4. Intermediate Onboarding
+  educationBoard: string;
+  intermediateStream: string;
+  intermediateYear: 1 | 2;
 }
 
 export interface UserSettings {
@@ -121,6 +126,7 @@ interface UserState {
 
   // 🔐 Auth
   isAuthenticated: boolean;
+  isAdmin: boolean;
 
   // 🛠️ Actions
   setIsReadingMode: (isReading: boolean) => void;
@@ -145,6 +151,7 @@ interface UserState {
 
   // 🔐 Auth Actions
   setIsAuthenticated: (auth: boolean) => void;
+  setIsAdmin: (admin: boolean) => void;
 
   // 🧠 Smart Active Review
   gradeRevisionCard: (id: string | number, quality: number) => void;
@@ -156,6 +163,7 @@ interface UserState {
   // 👤 Settings Actions
   updateProfile: (updates: Partial<UserProfile>) => void;
   updateSettings: (updates: Partial<UserSettings>) => void;
+  setIntermediatePrefs: (board: string, stream: string, year: 1 | 2) => void;
 
   // 🔔 Notifications Actions
   addNotification: (notification: Omit<NotificationItem, 'id' | 'read' | 'timestamp'>) => void;
@@ -165,6 +173,27 @@ interface UserState {
   // 🔥 Streak
   updateStreak: (missed?: boolean) => void;
 }
+
+/**
+ * Calculates the weighted Learning Authenticity Index (LAI)
+ * Weights: Quiz (30%), Engagement (25%), Consistency (25%), Retention (20%)
+ */
+export const calculateOverallLai = (scores: { engagement: number; quiz: number; consistency: number; retention: number }): number => {
+  const { quiz = 0, engagement = 0, consistency = 0, retention = 0 } = scores;
+  
+  // Weights decimal mapping
+  const wQuiz = 0.30;
+  const wEng = 0.25;
+  const wCon = 0.25;
+  const wRet = 0.20;
+
+  const raw = (quiz * wQuiz) + (engagement * wEng) + (consistency * wCon) + (retention * wRet);
+  
+  // Handle 0 cases or NaN
+  if (isNaN(raw)) return 0;
+  
+  return Math.min(100, Math.max(0, Math.round(raw)));
+};
 
 export const useUserStore = create<UserState>()(
   persist(
@@ -179,7 +208,7 @@ export const useUserStore = create<UserState>()(
       streakDays: 14,
       streakFreezes: 2,
       globalRank: 142,
-      laiScores: { engagement: 88, quiz: 79, consistency: 85, retention: 76 },
+      laiScores: { engagement: 0, quiz: 0, consistency: 0, retention: 0 },
       weeklyData: [
         { day: 'Mon', pts: 40, label: 'Mon' }, { day: 'Tue', pts: 65, label: 'Tue' },
         { day: 'Wed', pts: 30, label: 'Wed' }, { day: 'Thu', pts: 70, label: 'Thu' },
@@ -222,7 +251,10 @@ export const useUserStore = create<UserState>()(
         skillLevel: 'Intermediate',
         skillsHave: ['HTML', 'CSS', 'JavaScript'],
         skillsWant: ['React', 'TypeScript', 'Node.js'],
-        learningGoals: ['Career Growth']
+        learningGoals: ['Career Growth'],
+        educationBoard: '',
+        intermediateStream: '',
+        intermediateYear: 1 as const,
       },
       settings: {
         email: 'aarav@example.com',
@@ -261,6 +293,7 @@ export const useUserStore = create<UserState>()(
 
       // Auth
       isAuthenticated: false,
+      isAdmin: false,
 
       // --- ACTIONS ---
       // Actions
@@ -287,10 +320,14 @@ export const useUserStore = create<UserState>()(
 
       // Auth Actions
       setIsAuthenticated: (auth) => set({ isAuthenticated: auth }),
+      setIsAdmin: (admin) => set({ isAdmin: admin }),
 
       // 👤 Profile & Settings Actions
       updateProfile: (updates) => set((state) => ({ profile: { ...state.profile, ...updates } })),
       updateSettings: (updates) => set((state) => ({ settings: { ...state.settings, ...updates } })),
+      setIntermediatePrefs: (board, stream, year) => set((state) => ({
+        profile: { ...state.profile, educationBoard: board, intermediateStream: stream, intermediateYear: year }
+      })),
 
       // 🔔 Notifications Actions
       addNotification: (notification) => set((state) => {
@@ -456,6 +493,7 @@ export const useUserStore = create<UserState>()(
         settings: state.settings,
         notifications: state.notifications,
         isAuthenticated: state.isAuthenticated,
+        isAdmin: state.isAdmin,
       }),
     }
   )

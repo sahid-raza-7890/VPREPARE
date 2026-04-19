@@ -1,6 +1,8 @@
 import React from 'react';
 import { NAV_ITEMS } from '../../lib/constants';
 import { useUserStore } from '../../store/userStore';
+import { useIsAdmin } from '../../hooks/useIsAdmin';
+import logoIcon from '../../assets/vprepare-icon.jpg';
 
 interface SidebarProps {
   activeTab: string;
@@ -8,8 +10,8 @@ interface SidebarProps {
   isMobileMenuOpen: boolean;
   setIsMobileMenuOpen: (open: boolean) => void;
   onLogout: () => void;
-  setCourseView: (view: any) => void;
-  setInsightView: (view: 'grid' | 'story') => void;
+  setCourseView?: (view: any) => void;
+  setInsightView?: (view: 'grid' | 'story') => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -22,31 +24,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setInsightView
 }) => {
   const { isReadingMode } = useUserStore();
+  const isAdmin = useIsAdmin();
 
   return (
-    <aside className={`fixed ${!isReadingMode ? 'lg:static' : ''} top-0 left-0 h-full w-[260px] bg-[rgb(var(--bg-card))] border-r border-white/5 z-50 flex flex-col transition-transform duration-300 ease-in-out shadow-2xl lg:shadow-none ${isMobileMenuOpen ? 'translate-x-0' : (!isReadingMode ? '-translate-x-full lg:translate-x-0' : '-translate-x-full')}`}>
+    <aside className={`fixed ${!isReadingMode ? 'lg:static' : ''} top-0 left-0 h-[100dvh] w-[260px] bg-[rgb(var(--bg-card))] border-r border-white/5 z-50 flex flex-col transition-transform duration-300 ease-in-out shadow-2xl lg:shadow-none flex-shrink-0 overflow-y-auto scrollbar-hide ${isMobileMenuOpen ? 'translate-x-0' : (!isReadingMode ? '-translate-x-full lg:translate-x-0' : '-translate-x-full')}`}>
       
-      {/* ✨ DYNAMIC Glowing VP Logo Area ✨ */}
+      {/* ✨ PREMIUM VPREPARE Logo Area ✨ */}
       <div className="flex h-20 items-center px-6 border-b border-white/10 shrink-0 bg-[rgb(var(--bg-main))]">
         <h1 className="text-2xl font-black tracking-tighter font-jakarta uppercase flex items-center gap-3 whitespace-nowrap cursor-pointer" onClick={() => setActiveTab('dashboard')}>
           <div className="relative flex items-center justify-center w-9 h-9">
             {/* The Dynamic Glow */}
             <div 
-              className="absolute inset-0 blur-[12px] opacity-70 rounded-xl transition-colors duration-500" 
+              className="absolute inset-0 blur-[15px] opacity-60 rounded-xl transition-colors duration-500" 
               style={{ backgroundColor: 'rgb(var(--brand-rgb))' }}
             ></div>
-            {/* The Dynamic Box */}
-            <div 
-              className="relative w-9 h-9 rounded-xl border border-white/30 flex items-center justify-center shrink-0 shadow-lg overflow-hidden transition-all duration-500"
-              style={{ background: 'linear-gradient(135deg, rgba(var(--brand-rgb), 1), rgba(var(--brand-rgb), 0.4))' }}
-            >
-              <span className="text-white font-black italic text-lg drop-shadow-md">VP</span>
-            </div>
+            {/* The Logo Icon */}
+            <img 
+              src={logoIcon} 
+              alt="V" 
+              className="relative w-9 h-9 rounded-xl border border-white/20 object-cover shadow-2xl transition-all duration-500 hover:scale-110"
+            />
           </div>
           {/* Dynamic Text Color */}
           <span 
-            className="transition-colors duration-500 drop-shadow-[0_0_15px_rgba(var(--brand-rgb),0.5)]"
-            style={{ color: 'rgb(var(--brand-rgb))' }}
+            className="transition-colors duration-500 drop-shadow-[0_0_15px_rgba(var(--brand-rgb),0.5)] bg-gradient-to-r from-white to-white/70 bg-clip-text text-transparent"
           >
             VPREPARE
           </span>
@@ -55,7 +56,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Nav Items */}
       <div className="flex-1 overflow-y-auto py-6 px-4 space-y-1 scrollbar-hide">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter(item => item.id !== 'admin' || isAdmin).map((item) => {
+
           const isActive = activeTab === item.id;
           return (
             <button 
@@ -63,8 +65,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onClick={() => {
                 setActiveTab(item.id);
                 setIsMobileMenuOpen(false);
-                if (item.id === 'courses') setCourseView('catalog');
-                if (item.id === 'storybooks') setInsightView('grid');
+                if (item.id === 'courses') setCourseView?.('catalog');
+                if (item.id === 'storybooks') setInsightView?.('grid');
               }}
               // Make active tab use the dynamic color variable too!
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all duration-300 group

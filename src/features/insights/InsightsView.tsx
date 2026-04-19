@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { DAILY_INSIGHTS } from '../../lib/constants';
 import { useUserStore } from '../../store/userStore';
 
 export const InsightsView: React.FC = () => {
-  const { addPoints, addNotification } = useUserStore();
+  const { addPoints, addNotification, setStreakDays, updateLaiScores, currentPoints } = useUserStore();
 
   const [challengeView, setChallengeView] = useState<'grid' | 'solve'>('grid');
   const [activeChallenge, setActiveChallenge] = useState<any>(null);
@@ -27,6 +27,13 @@ export const InsightsView: React.FC = () => {
     if (isCorrect) {
       const bonus = isFirstTry ? Math.round(activeChallenge.reward * 1.5) : activeChallenge.reward;
       addPoints(bonus);
+      // 🚀 Brain Integration (Zustand)
+      setStreakDays((prev) => prev + 1);
+      updateLaiScores((prev) => ({
+        ...prev,
+        consistency: Math.min(100, prev.consistency + 5)
+      }));
+
       addNotification({
         title: isFirstTry ? '🔥 First-Try Bonus!' : '✅ Challenge Solved!',
         message: `+${bonus} V-Rewards earned${isFirstTry ? ' (1.5x streak bonus)' : ''}`,
@@ -40,53 +47,133 @@ export const InsightsView: React.FC = () => {
     setIsSubmitted(false);
     setIsFirstTry(false);
   };
+  // Calculate hours remaining until midnight
+  const hoursUntilMidnight = useMemo(() => {
+    const now = new Date();
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    return Math.max(0, Math.floor((midnight.getTime() - now.getTime()) / 3600000));
+  }, []);
+
+  // Mock difficulty assignment based on challenge properties
+  const getDifficulty = (challenge: any) => {
+    const pts = challenge.reward || 0;
+    if (pts >= 30) return { label: 'Hard', color: '#ef4444', emoji: '🔴', bg: 'bg-red-500/10 border-red-500/20 text-red-400' };
+    if (pts >= 20) return { label: 'Medium', color: '#f59e0b', emoji: '🟡', bg: 'bg-amber-500/10 border-amber-500/20 text-amber-400' };
+    return { label: 'Easy', color: '#22c55e', emoji: '🟢', bg: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' };
+  };
+
+  // Mock leaderboard data
+  const todayTopSolvers = [
+    { name: 'Priya P.', solved: 4, avatar: '🧑‍💻' },
+    { name: 'Arjun K.', solved: 3, avatar: '👨‍🎓' },
+    { name: 'Sneha R.', solved: 3, avatar: '👩‍🔬' },
+  ];
 
   return (
-    <div className="animate-[slide-up-fade_0.4s_ease-out] w-full h-full flex flex-col pt-6">
+    <div className="animate-[slide-up-fade_0.4s_ease-out] w-full h-full flex flex-col pt-4 sm:pt-6">
       {challengeView === 'grid' && (
         <>
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
+          {/* Header */}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 mb-6 sm:mb-8">
             <div>
-              <h2 className="text-2xl md:text-3xl lg:text-4xl font-black font-jakarta text-white mb-2 tracking-tight">Daily Challenge</h2>
-              <p className="text-gray-400 text-sm font-medium">One tricky code snippet every morning. Solve it on the first try for a 1.5× streak bonus.</p>
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black font-jakarta text-white mb-2 tracking-tight">Daily Challenge</h2>
+              <p className="text-gray-400 text-xs sm:text-sm font-medium max-w-lg">One tricky code snippet every morning. Solve it on the first try for a 1.5× streak bonus.</p>
+            </div>
+
+            {/* Streak Counter */}
+            <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+              <div className="flex items-center gap-2 bg-orange-500/10 border border-orange-500/20 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl">
+                <span className="text-lg sm:text-xl">🔥</span>
+                <div>
+                  <p className="text-sm sm:text-base font-black text-orange-400">{currentPoints > 0 ? Math.floor(currentPoints / 100) : 0}</p>
+                  <p className="text-[8px] sm:text-[9px] font-black text-orange-400/60 uppercase tracking-widest">Day Streak</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 bg-brand/10 border border-brand/20 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl">
+                <span className="text-lg sm:text-xl">⏰</span>
+                <div>
+                  <p className="text-sm sm:text-base font-black text-brand">{hoursUntilMidnight}h left</p>
+                  <p className="text-[8px] sm:text-[9px] font-black text-brand/60 uppercase tracking-widest">2× Bonus</p>
+                </div>
+              </div>
             </div>
           </div>
+
+          {/* Today's Top Solvers — Mini Leaderboard */}
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-6 sm:mb-8 px-1">
+            <span className="text-[9px] sm:text-[10px] font-black text-gray-600 uppercase tracking-widest">Today's Top:</span>
+            {todayTopSolvers.map((solver, i) => (
+              <div key={i} className="flex items-center gap-1.5 bg-white/5 border border-white/10 px-2.5 py-1.5 rounded-full">
+                <span className="text-xs sm:text-sm">{solver.avatar}</span>
+                <span className="text-[9px] sm:text-[10px] font-bold text-gray-400">{solver.name}</span>
+                <span className="text-[9px] sm:text-[10px] font-black text-brand">{solver.solved}✓</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Filter Tags */}
           <div className="flex gap-2 mb-6 overflow-x-auto pb-2 scrollbar-hide">
             <button className="whitespace-nowrap px-4 py-2 min-h-[44px] rounded-full bg-brand text-white text-xs font-bold shadow-[0_0_15px_rgba(var(--brand-rgb),0.4)]">All Challenges</button>
             {['JavaScript', 'Python', 'Java', 'CSS'].map(tag => (
               <button key={tag} className="whitespace-nowrap px-4 py-2 min-h-[44px] rounded-full bg-[rgb(var(--bg-card))] border border-white/10 text-gray-400 hover:text-white text-xs font-bold transition-all">{tag}</button>
             ))}
           </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-             {DAILY_INSIGHTS.map((challenge: any) => (
-              <div key={challenge.id} onClick={() => handleOpenChallenge(challenge)} className={`bg-gradient-to-br ${challenge.theme} border border-white/10 rounded-2xl p-5 flex flex-col justify-between h-64 relative overflow-hidden group cursor-pointer shadow-lg hover:-translate-y-1 hover:border-white/20 hover:shadow-[0_15px_30px_rgba(0,0,0,0.4)] transition-all duration-300`}>
-                <div className="relative z-10 flex justify-between items-start">
-                  <span className="text-[9px] font-black bg-black/30 text-white px-2.5 py-1 rounded-md uppercase tracking-widest backdrop-blur-sm border border-white/5">{challenge.topic}</span>
-                  <span className="text-[9px] font-black text-white/60 bg-white/10 px-2 py-1 rounded backdrop-blur-sm">
-                    {challenge.language?.toUpperCase()}
-                  </span>
-                </div>
-                {/* Code preview */}
-                <div className="relative z-10 my-3 flex-1 flex items-center">
-                  <pre className="text-[10px] text-white/70 font-mono leading-relaxed line-clamp-4 overflow-hidden bg-black/50 rounded-xl p-4 w-full">
-                    {challenge.codeSnippet?.split('\\n').slice(0, 3).join('\n')}...
-                  </pre>
-                </div>
-                <div className="relative z-10">
-                  <h3 className="text-base font-black text-white leading-tight mb-3 group-hover:text-white transition-colors">{challenge.title}</h3>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-white/70 flex items-center gap-1">
-                      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                      {challenge.readTime}
-                    </span>
-                    {challenge.status === 'read' 
-                      ? <span className="text-[9px] font-black text-[#22c55e] bg-[#22c55e]/20 px-2 py-1 rounded flex items-center gap-1">✓ Solved</span> 
-                      : <span className="text-[9px] font-black text-yellow-400 bg-yellow-500/20 px-2 py-1 rounded">+{challenge.reward} PTS (1.5× first try)</span>
-                    }
+
+          {/* Challenge Cards Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+            {DAILY_INSIGHTS.map((challenge: any) => {
+              const diff = getDifficulty(challenge);
+              return (
+                <div
+                  key={challenge.id}
+                  onClick={() => handleOpenChallenge(challenge)}
+                  className={`bg-gradient-to-br ${challenge.theme} border border-white/10 rounded-[1.5rem] p-4 sm:p-5 flex flex-col justify-between h-56 sm:h-64 relative overflow-hidden group cursor-pointer shadow-lg hover:-translate-y-1 transition-all duration-300 min-h-[44px]`}
+                  style={{
+                    boxShadow: `0 0 0 0 transparent`,
+                  }}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.boxShadow = `0 8px 30px ${diff.color}25, 0 0 0 1px ${diff.color}40`;
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.boxShadow = '0 0 0 0 transparent';
+                  }}
+                >
+                  <div className="relative z-10 flex justify-between items-start">
+                    <span className="text-[9px] font-black bg-black/30 text-white px-2.5 py-1 rounded-lg uppercase tracking-widest backdrop-blur-sm border border-white/5">{challenge.topic}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-[8px] sm:text-[9px] font-black px-2 py-0.5 rounded-md border ${diff.bg}`}>
+                        {diff.emoji} {diff.label}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Code preview with typing effect styling */}
+                  <div className="relative z-10 my-2 sm:my-3 flex-1 flex items-center">
+                    <pre className="text-[9px] sm:text-[10px] text-white/70 font-mono leading-relaxed line-clamp-3 sm:line-clamp-4 overflow-hidden bg-black/50 rounded-xl p-3 sm:p-4 w-full border border-white/5">
+                      {challenge.codeSnippet?.split('\\n').slice(0, 3).join('\n')}...
+                    </pre>
+                  </div>
+
+                  <div className="relative z-10">
+                    <h3 className="text-sm sm:text-base font-black text-white leading-tight mb-2 sm:mb-3 line-clamp-1">{challenge.title}</h3>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] sm:text-[10px] font-bold text-white/70 flex items-center gap-1">
+                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        {challenge.readTime}
+                      </span>
+                      <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest text-white/60">
+                        {challenge.language}
+                      </span>
+                      {challenge.status === 'read'
+                        ? <span className="text-[9px] font-black text-[#22c55e] bg-[#22c55e]/20 px-2 py-1 rounded-lg flex items-center gap-1">✓ Solved</span>
+                        : <span className="text-[9px] font-black text-yellow-400 bg-yellow-500/20 px-2 py-1 rounded-lg">+{challenge.reward} PTS</span>
+                      }
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </>
       )}

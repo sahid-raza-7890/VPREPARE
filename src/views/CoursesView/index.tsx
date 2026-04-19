@@ -13,6 +13,7 @@ import { CollegeDegreeList } from './college/CollegeDegreeList';
 import { CollegeSubjectList } from './college/CollegeSubjectList';
 import { SyllabusDrilldown as CollegeSyllabusDrilldown } from './college/SyllabusDrilldown';
 import { InterGroupList } from './intermediate/InterGroupList';
+import { InterOnboarding } from './intermediate/InterOnboarding';
 import { InterSubjectList } from './intermediate/InterSubjectList';
 import { SchoolClassList } from './school/SchoolClassList';
 import { SchoolSubjectList } from './school/SchoolSubjectList';
@@ -139,6 +140,10 @@ export const CoursesView: React.FC = () => {
           onGoSchool={() => setView('school-classes')}
           onGoIntermediate={() => setView('inter-groups')}
           onGoCollege={() => setView('college-degrees')}
+          onSelectSubject={(subject) => {
+            setSelectedSubject(subject);
+            setView('syllabus');
+          }}
         />
       )}
       {view === 'school-classes' && (
@@ -147,7 +152,10 @@ export const CoursesView: React.FC = () => {
           onGoSchool={() => setView('school-classes')}
           onSelectClass={(classNum) => {
             setSelectedClass(classNum);
-            setView('school-subjects');
+          }}
+          onSelectSubject={(subject) => {
+            setSelectedSubject(subject);
+            setView('syllabus');
           }}
         />
       )}
@@ -163,12 +171,12 @@ export const CoursesView: React.FC = () => {
         />
       )}
       {view === 'inter-groups' && (
-        <InterGroupList
+        <InterOnboarding
           onGoCatalog={() => setView('catalog')}
           onGoIntermediate={() => setView('inter-groups')}
-          onSelectGroup={(groupId) => {
-            setSelectedGroup(groupId);
-            setSelectedYear(1);
+          onComplete={(year, boardId, streamId) => {
+            setSelectedYear(year);
+            setSelectedGroup(streamId);
             setView('inter-subjects');
           }}
         />

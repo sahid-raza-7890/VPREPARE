@@ -11,7 +11,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   activeTab,
   showNotifications, setShowNotifications,
 }) => {
-  const { notifications, markNotificationRead, clearNotifications } = useUserStore();
+  const { notifications, markNotificationRead, clearNotifications, currentPoints } = useUserStore();
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
@@ -20,7 +20,15 @@ export const Topbar: React.FC<TopbarProps> = ({
     <div className="hidden lg:flex h-24 items-center justify-between px-10 sticky top-0 z-[60] bg-[rgb(var(--bg-main))]/80 backdrop-blur-xl border-b border-white/5">
       <div className="flex-1"></div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-6">
+        {/* 💰 POINTS DISPLAY — Dashboard Only */}
+        {activeTab === 'dashboard' && (
+          <div className="flex items-center gap-2 bg-white/5 border border-white/10 px-4 py-2 rounded-xl">
+            <span className="text-yellow-400 text-lg">🪙</span>
+            <span className="text-sm font-black text-white">{currentPoints.toLocaleString()}</span>
+            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest pl-1">V-COINS</span>
+          </div>
+        )}
 
         {/* 🔔 NOTIFICATIONS (Only shows if activeTab is strictly 'dashboard') */}
         {activeTab === 'dashboard' && (

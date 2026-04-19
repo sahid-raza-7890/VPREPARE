@@ -1,4 +1,5 @@
 import { useUserStore } from '../../store/userStore';
+import logoIcon from '../../assets/vprepare-icon.jpg';
 
 interface MobileHeaderProps {
   isMobileMenuOpen: boolean;
@@ -25,18 +26,20 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           </svg>
         </button>
         
-        {/* ✨ DYNAMIC Glowing VP Logo ✨ */}
+        {/* ✨ PREMIUM Logo ✨ */}
         <h1 onClick={() => setActiveTab('dashboard')} className="text-xl font-black tracking-tighter font-jakarta uppercase flex items-center gap-2 cursor-pointer">
           <div className="relative flex items-center justify-center w-7 h-7">
             {/* The Dynamic Glow */}
-            <div className="absolute inset-0 blur-[10px] opacity-70 rounded-lg transition-colors duration-500" style={{ backgroundColor: 'rgb(var(--brand-rgb))' }}></div>
-            {/* The Dynamic Box */}
-            <div className="relative w-7 h-7 rounded-lg border border-white/30 flex items-center justify-center shrink-0 shadow-lg overflow-hidden transition-all duration-500" style={{ background: 'linear-gradient(135deg, rgba(var(--brand-rgb), 1), rgba(var(--brand-rgb), 0.4))' }}>
-              <span className="text-white font-black italic text-sm drop-shadow-md">VP</span>
-            </div>
+            <div className="absolute inset-0 blur-[10px] opacity-60 rounded-lg transition-colors duration-500" style={{ backgroundColor: 'rgb(var(--brand-rgb))' }}></div>
+            {/* The Logo Icon */}
+            <img 
+              src={logoIcon} 
+              alt="V" 
+              className="relative w-7 h-7 rounded-lg border border-white/20 object-cover shadow-lg"
+            />
           </div>
           {/* Dynamic Text */}
-          <span className="transition-colors duration-500 drop-shadow-[0_0_10px_rgba(var(--brand-rgb),0.5)]" style={{ color: 'rgb(var(--brand-rgb))' }}>VPREPARE</span>
+          <span className="transition-colors duration-500 drop-shadow-[0_0_10px_rgba(var(--brand-rgb),0.5)] bg-gradient-to-r from-white to-white/80 bg-clip-text text-transparent" >VPREPARE</span>
         </h1>
       </div>
 

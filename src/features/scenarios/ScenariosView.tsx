@@ -16,12 +16,12 @@ const SCENARIO_VIDEOS = [
     title: 'The ARPANET Crash of 1980',
     category: 'Networking',
     tags: ['Networking', 'Tech History'],
-    duration: '14:20',
+    duration: '4:20',
+    durationSec: 260,
     era: 'October 1980',
     thumbnail: 'https://images.unsplash.com/photo-1544197150-b99a580bb7a8?q=80&w=2000&auto=format&fit=crop',
-    description: 'A deep-dive into the four-hour total collapse of the early internet. How a single bit-flip in a routing update triggered a network-wide catastrophic broadcast storm.',
-    videoTags: ['TCP/IP', 'BGP', 'Routing algorithms'],
-    // Using a real sample video for demo playback
+    description: 'A deep-dive into the four-hour total collapse of the early internet. How a single bit-flip in a routing update triggered a catastrophic broadcast storm.',
+    videoTags: ['TCP/IP', 'BGP', 'Routing'],
     videoSrc: 'https://www.w3schools.com/html/mov_bbb.mp4'
   },
   {
@@ -29,11 +29,12 @@ const SCENARIO_VIDEOS = [
     title: 'The Birth of Open Source',
     category: 'Software Engineering',
     tags: ['Software Engineering', 'Biographies', 'Tech History'],
-    duration: '22:15',
+    duration: '8:15',
+    durationSec: 495,
     era: 'August 1991',
     thumbnail: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&w=2000&auto=format&fit=crop',
-    description: 'Linus Torvalds sends an email announcing a free operating system "just for hackers." Explore the geopolitical and technical ramifications of Linux v0.01.',
-    videoTags: ['Linux', 'Kernel', 'OS Architecture'],
+    description: 'Linus Torvalds sends an email announcing a free operating system. Explore the geopolitical and technical ramifications of Linux v0.01.',
+    videoTags: ['Linux', 'Kernel', 'OS'],
     videoSrc: 'https://www.w3schools.com/html/movie.mp4'
   },
   {
@@ -41,25 +42,79 @@ const SCENARIO_VIDEOS = [
     title: 'The Morris Worm',
     category: 'Cybersecurity',
     tags: ['Cybersecurity', 'Tech History'],
-    duration: '18:45',
+    duration: '6:45',
+    durationSec: 405,
     era: 'November 1988',
     thumbnail: 'https://images.unsplash.com/photo-1510511459019-5efa3cd4b853?q=80&w=2000&auto=format&fit=crop',
-    description: 'The first distributed denial-of-service attack that brought 10% of the internet to its knees overnight. Understanding the implications of self-replicating logic.',
+    description: 'The first distributed denial-of-service attack that brought 10% of the internet to its knees overnight.',
     videoTags: ['Buffer Overflow', 'Malware', 'Worms'],
     videoSrc: 'https://www.w3schools.com/html/mov_bbb.mp4'
   },
   {
     id: 'v4',
-    title: 'Apollo 11 & The 1202 Program Alarm',
+    title: 'Apollo 11 & The 1202 Alarm',
     category: 'Embedded Systems',
-    tags: ['Embedded Systems', 'Biographies', 'Tech History'],
-    duration: '26:50',
+    tags: ['Embedded Systems', 'Biographies'],
+    duration: '9:50',
+    durationSec: 590,
     era: 'July 1969',
     thumbnail: 'https://images.unsplash.com/photo-1517976487492-5750f3195933?q=80&w=2000&auto=format&fit=crop',
-    description: 'Margaret Hamilton\'s priority-scheduling architecture saves the lunar landing. How real-time software prevents CPU overload by dropping low-priority tasks.',
-    videoTags: ['Real-Time OS', 'Spaceflight', 'Priority Scheduling'],
+    description: 'Margaret Hamilton\'s priority-scheduling architecture saves the lunar landing. How real-time software prevents CPU overload.',
+    videoTags: ['Real-Time OS', 'Spaceflight'],
     videoSrc: 'https://www.w3schools.com/html/movie.mp4'
-  }
+  },
+  {
+    id: 'v5',
+    title: 'How WiFi Changed Education',
+    category: 'Networking',
+    tags: ['Networking', 'Tech History'],
+    duration: '0:45',
+    durationSec: 45,
+    era: 'September 1997',
+    thumbnail: 'https://images.unsplash.com/photo-1516321497487-e288fb19713f?q=80&w=2000&auto=format&fit=crop',
+    description: 'The 30-second origin story of IEEE 802.11 and how wireless connectivity transformed classrooms forever.',
+    videoTags: ['WiFi', '802.11', 'EdTech'],
+    videoSrc: 'https://www.w3schools.com/html/mov_bbb.mp4'
+  },
+  {
+    id: 'v6',
+    title: 'The Rise of Smartphones',
+    category: 'Tech History',
+    tags: ['Tech History', 'Software Engineering'],
+    duration: '3:30',
+    durationSec: 210,
+    era: 'January 2007',
+    thumbnail: 'https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?q=80&w=2000&auto=format&fit=crop',
+    description: 'From Palm Pilot to iPhone. How touch interfaces redefined human-computer interaction in under a decade.',
+    videoTags: ['Mobile', 'iOS', 'Android'],
+    videoSrc: 'https://www.w3schools.com/html/movie.mp4'
+  },
+  {
+    id: 'v7',
+    title: 'Evolution of Programming Languages',
+    category: 'Software Engineering',
+    tags: ['Software Engineering', 'Tech History'],
+    duration: '7:20',
+    durationSec: 440,
+    era: '1957 — Present',
+    thumbnail: 'https://images.unsplash.com/photo-1515879218367-8466d910auj7?q=80&w=2000&auto=format&fit=crop',
+    description: 'From FORTRAN to Rust. A visual timeline of how programming paradigms evolved over 60+ years.',
+    videoTags: ['Languages', 'Compilers', 'Paradigms'],
+    videoSrc: 'https://www.w3schools.com/html/mov_bbb.mp4'
+  },
+  {
+    id: 'v8',
+    title: 'Bitcoin: The Genesis Block',
+    category: 'Cybersecurity',
+    tags: ['Cybersecurity', 'Tech History'],
+    duration: '1:30',
+    durationSec: 90,
+    era: 'January 2009',
+    thumbnail: 'https://images.unsplash.com/photo-1639762681485-074b7f938ba0?q=80&w=2000&auto=format&fit=crop',
+    description: 'Satoshi Nakamoto mines Block 0. How SHA-256 hashing and proof-of-work created trustless digital money.',
+    videoTags: ['Blockchain', 'Cryptography', 'P2P'],
+    videoSrc: 'https://www.w3schools.com/html/movie.mp4'
+  },
 ];
 
 export const ScenariosView: React.FC = () => {
@@ -289,7 +344,11 @@ export const ScenariosView: React.FC = () => {
                     {video.category}
                   </span>
                 </div>
-                <div className="absolute bottom-4 right-4 bg-black/80 backdrop-blur-md px-2 py-1 rounded text-xs font-bold text-white border border-white/10">
+                <div className={`absolute bottom-4 right-4 backdrop-blur-md px-2.5 py-1 rounded-lg text-xs font-black text-white border ${
+                  video.durationSec <= 120 ? 'bg-emerald-500/80 border-emerald-400/30' : 
+                  video.durationSec <= 300 ? 'bg-amber-500/80 border-amber-400/30' : 
+                  'bg-orange-500/80 border-orange-400/30'
+                }`}>
                   {video.duration}
                 </div>
               </div>

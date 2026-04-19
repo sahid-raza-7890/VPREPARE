@@ -1,27 +1,12 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './lib/supabase';
 import AuthView from './features/auth/AuthView';
+import { LandingView } from './features/landing/LandingView';
 import DashboardLayout from './pages/Dashboard';
 
 type Page = 'landing' | 'auth' | 'dashboard';
 
 const PENDING_SIGNUP_EMAIL_KEY = 'vp_pending_signup_email';
-
-function LandingScreen({ onStart }: { onStart: () => void }) {
-  return (
-    <div style={landingStyles.page}>
-      <div style={landingStyles.card}>
-        <h1 style={landingStyles.title}>Create your smarter version</h1>
-        <p style={landingStyles.subtitle}>
-          Sign up with email, password and OTP verification.
-        </p>
-        <button style={landingStyles.button} onClick={onStart}>
-          Create Account
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export default function App() {
   const [page, setPage] = useState<Page>('landing');
@@ -31,6 +16,14 @@ export default function App() {
     let mounted = true;
 
     const boot = async () => {
+      // Test Mode Bypass Check
+      const isTestMode = import.meta.env.VITE_ENABLE_TEST_MODE === 'true';
+      if (isTestMode && localStorage.getItem('vp_test_mode_auth') === 'true') {
+        setPage('dashboard');
+        setIsLoading(false);
+        return;
+      }
+
       const { data } = await supabase.auth.getSession();
       if (!mounted) return;
 
@@ -40,10 +33,8 @@ export default function App() {
       if (!session) {
         setPage('landing');
       } else if (pendingSignup) {
-        // session unna, but signup OTP inka complete kaaledu
         setPage('auth');
       } else {
-        // verified / logged-in user
         setPage('dashboard');
       }
 
@@ -52,23 +43,17 @@ export default function App() {
 
     void boot();
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
-
       const pendingSignup = Boolean(localStorage.getItem(PENDING_SIGNUP_EMAIL_KEY));
 
       if (!session) {
         setPage('landing');
       } else if (pendingSignup) {
-        // OTP verify mundu dashboard ki vellakudadhu
         setPage('auth');
       } else {
-        // OTP verify ayyaka / normal sign-in ayyaka dashboard
         setPage('dashboard');
       }
-
       setIsLoading(false);
     });
 
@@ -79,7 +64,6 @@ export default function App() {
   }, []);
 
   const handleAuthSuccess = () => {
-    // OTP verify success ayyaka pending flag clear cheyyali
     localStorage.removeItem(PENDING_SIGNUP_EMAIL_KEY);
     setPage('dashboard');
   };
@@ -87,19 +71,23 @@ export default function App() {
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     localStorage.removeItem(PENDING_SIGNUP_EMAIL_KEY);
+    localStorage.removeItem('vp_test_mode_auth');
     setPage('landing');
   };
 
   if (isLoading) {
     return (
-      <div style={landingStyles.page}>
-        <div style={landingStyles.card}>Loading...</div>
+      <div className="min-h-screen bg-[#050505] flex items-center justify-center font-jakarta">
+        <div className="text-center">
+           <div className="w-12 h-12 border-4 border-brand/20 border-t-brand rounded-full animate-spin mx-auto mb-4" />
+           <p className="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500 animate-pulse">Syncing Protocol...</p>
+        </div>
       </div>
     );
   }
 
   if (page === 'landing') {
-    return <LandingScreen onStart={() => setPage('auth')} />;
+    return <LandingView onGetStarted={() => setPage('auth')} />;
   }
 
   if (page === 'auth') {
@@ -113,42 +101,3 @@ export default function App() {
 
   return <DashboardLayout onLogout={() => void handleSignOut()} />;
 }
-
-const landingStyles: Record<string, React.CSSProperties> = {
-  page: {
-    minHeight: '100vh',
-    display: 'grid',
-    placeItems: 'center',
-    background: '#0b1020',
-    color: '#fff',
-    padding: '24px',
-  },
-  card: {
-    width: '100%',
-    maxWidth: '520px',
-    background: '#121a2b',
-    border: '1px solid #26324d',
-    borderRadius: '20px',
-    padding: '28px',
-    boxSizing: 'border-box',
-    textAlign: 'center',
-  },
-  title: {
-    margin: 0,
-    fontSize: '40px',
-    lineHeight: 1.1,
-  },
-  subtitle: {
-    color: '#9bb0df',
-    margin: '12px 0 20px',
-  },
-  button: {
-    padding: '14px 18px',
-    borderRadius: '14px',
-    border: 'none',
-    background: '#78f7ff',
-    color: '#06111a',
-    fontWeight: 800,
-    cursor: 'pointer',
-  },
-};

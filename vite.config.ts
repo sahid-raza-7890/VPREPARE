@@ -18,8 +18,8 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         icons: [
-          { src: '/vite.svg', sizes: '192x192', type: 'image/svg+xml' },
-          { src: '/vite.svg', sizes: '512x512', type: 'image/svg+xml' },
+          { src: '/vprepare-icon.jpg', sizes: '192x192', type: 'image/jpeg' },
+          { src: '/vprepare-icon.jpg', sizes: '512x512', type: 'image/jpeg' },
         ],
       },
       workbox: {

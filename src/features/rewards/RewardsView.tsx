@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { apiRequest } from '../../lib/api-client';
 import { useWalletData } from '../../hooks/useWalletData';
 import { useAuth } from '../../hooks/useAuth';
+import { useUserStore } from '../../store/userStore';
 
 declare global {
   interface Window {
@@ -15,6 +16,7 @@ const PAGE_SIZE = 20;
 export function RewardsView() {
   const { profile, refreshProfile } = useAuth();
   const { wallet, isLoading, error, refresh } = useWalletData();
+  const { currentPoints } = useUserStore();
   const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'redeem'>('overview');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -72,8 +74,8 @@ export function RewardsView() {
           </div>
           <div className="rounded-[1.5rem] border border-emerald-400/20 bg-emerald-500/10 px-5 py-4">
             <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-200">Balance</p>
-            <p className="mt-2 text-4xl font-black text-white">{wallet?.balance?.toLocaleString() ?? 0}</p>
-            <p className="mt-1 text-sm text-emerald-300">≈ ₹{wallet?.rupees?.toFixed(2) ?? '0.00'}</p>
+            <p className="mt-2 text-4xl font-black text-white">{currentPoints.toLocaleString()}</p>
+            <p className="mt-1 text-sm text-emerald-300">≈ ₹{(currentPoints * 0.1).toFixed(2)}</p>
           </div>
         </div>
       </div>

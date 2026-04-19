@@ -1,509 +1,374 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, BrainCircuit, CreditCard, Flame, GraduationCap, IndianRupee, ShieldCheck, Sparkles, Target, Trophy, WalletCards } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { ArrowRight, BookOpen, Brain, CheckCircle2, ChevronRight, GraduationCap, Sparkles, Star, Trophy, Users } from 'lucide-react';
+import { DeepAurora } from '../../components/ui/DeepAurora';
+import fullLogo from '../../assets/vprepare-full.jpg';
 
 interface LandingViewProps {
   onGetStarted: () => void;
 }
 
-type RevealKey = 'hero' | 'steps' | 'earn' | 'features' | 'cta';
-
 const LOGO = (
-  <span className="font-jakarta text-3xl font-black tracking-tight">
-    <span style={{ color: '#3B82F6' }}>V</span>
-    <span style={{ color: '#F97316' }}>prepa</span>
-    <span style={{ color: '#10B981' }}>R</span>
-    <span style={{ color: '#F97316' }}>e</span>
-  </span>
+  <div className="flex items-center">
+    <img 
+      src={fullLogo} 
+      alt="VPREPARE" 
+      className="h-8 sm:h-10 w-auto object-contain hover:scale-105 transition-transform duration-300"
+    />
+  </div>
 );
 
-const steps = [
-  {
-    number: '01',
-    icon: '📚',
-    title: 'Choose Your Course',
-    description:
-      'Browse courses from Class 1 to Professional degrees. School, Intermediate, B.Tech, MBBS, Law — everything in one place. Select your subject and enroll free.',
-    visual: (
-      <div className="rounded-2xl border border-white/10 bg-black/30 p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-bold text-white">B.Tech DSA</p>
-            <p className="text-xs text-gray-500">Semester 3 • 124 lessons</p>
-          </div>
-          <span className="rounded-full bg-[rgba(var(--brand-rgb),0.18)] px-3 py-1 text-xs font-bold text-[var(--brand)]">Free</span>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-gray-400">
-          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">School</div>
-          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">MBBS</div>
-          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">Law</div>
-          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">MBA</div>
-        </div>
-      </div>
-    ),
-  },
-  {
-    number: '02',
-    icon: '📖',
-    title: 'Watch Ad, Then Study',
-    description:
-      "A short 15-second ad plays before your lesson begins. This is how the platform stays free for you. Then study at your own pace — our camera verifies you're present. No faking allowed.",
-    visual: (
-      <div className="rounded-2xl border border-white/10 bg-black/30 p-4">
-        <div className="flex items-center justify-between text-xs text-gray-400">
-          <span>Rewarded ad</span>
-          <span>00:15</span>
-        </div>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
-          <div className="h-full w-3/4 rounded-full bg-gradient-to-r from-[var(--brand)] to-[#3B82F6]" />
-        </div>
-        <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
-          <p className="text-sm font-bold text-white">Reading Screen</p>
-          <p className="mt-2 text-xs leading-5 text-gray-400">Presence camera active • Focus tracking running</p>
-        </div>
-      </div>
-    ),
-  },
-  {
-    number: '03',
-    icon: '🎯',
-    title: 'Prove You Learned',
-    description:
-      "After reading, take a 10-question quiz. Score 7/10 or higher to pass. This is the 'Proof of Learning' — we only pay you if you actually understood the topic. Anti-cheat system active during quiz.",
-    visual: (
-      <div className="rounded-2xl border border-white/10 bg-black/30 p-4">
-        <div className="flex items-end justify-between">
-          <div>
-            <p className="text-sm font-bold text-white">Topic Quiz</p>
-            <p className="text-xs text-gray-500">10 questions • live proctoring</p>
-          </div>
-          <span className="font-jakarta text-2xl font-black text-emerald-400">8/10</span>
-        </div>
-        <div className="mt-4 grid grid-cols-5 gap-2">
-          {[1, 1, 1, 1, 0].map((passed, index) => (
-            <div key={index} className={`h-9 rounded-xl ${passed ? 'bg-emerald-500/20' : 'bg-white/5'} border border-white/10`} />
-          ))}
-        </div>
-      </div>
-    ),
-  },
-  {
-    number: '04',
-    icon: '💰',
-    title: 'Earn & Withdraw',
-    description:
-      'Pass the quiz → earn V-Coins instantly. 100 points = ₹1. Redeem directly to your UPI account (min ₹10) or get gift vouchers (min ₹3). Your learning, your earnings.',
-    visual: (
-      <div className="rounded-2xl border border-white/10 bg-black/30 p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-bold text-white">Wallet balance</p>
-            <p className="text-xs text-gray-500">2,450 pts = ₹24.50</p>
-          </div>
-          <IndianRupee className="h-5 w-5 text-emerald-400" />
-        </div>
-        <button className="mt-4 w-full rounded-xl bg-emerald-500/20 px-3 py-3 text-sm font-bold text-emerald-300">Withdraw to UPI</button>
-      </div>
-    ),
-  },
+// Animated counter hook
+function useCountUp(target: number, duration = 2000) {
+  const [count, setCount] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && !started.current) {
+        started.current = true;
+        const start = performance.now();
+        const animate = (now: number) => {
+          const progress = Math.min((now - start) / duration, 1);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          setCount(Math.floor(eased * target));
+          if (progress < 1) requestAnimationFrame(animate);
+        };
+        requestAnimationFrame(animate);
+      }
+    }, { threshold: 0.3 });
+    if (ref.current) observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [target, duration]);
+  return { count, ref };
+}
+
+const subjects = [
+  { name: 'Mathematics', icon: '📐', color: '#3b82f6' },
+  { name: 'Physics', icon: '🔬', color: '#8b5cf6' },
+  { name: 'Chemistry', icon: '⚗️', color: '#10b981' },
+  { name: 'Biology', icon: '🧬', color: '#ec4899' },
+  { name: 'English', icon: '📝', color: '#f59e0b' },
+  { name: 'Computer Science', icon: '💻', color: '#06b6d4' },
 ];
 
-const earnRows = [
-  ['📝 Quiz Pass (7+/10)', '+150 pts'],
-  ['🎯 Perfect Score (10/10)', '+200 pts'],
-  ['🔥 Daily Streak Bonus', 'up to +200'],
-  ['🔄 Day 1 Revision', '+80 pts'],
-  ['🔄 Day 3 Revision', '+120 pts'],
-  ['🔄 Day 7 Revision', '+200 pts'],
-  ['📺 Watch Rewarded Ad', '+50 pts'],
-  ['⚔️ Arena Win', '+wager×2'],
-  ['📖 StoryBook Reading (1hr)', '+60 pts'],
+const howItWorks = [
+  {
+    step: '01',
+    icon: BookOpen,
+    title: 'Pick Your Subject',
+    description: 'Choose from School (Class 1–10), Intermediate, or College. We have your exact syllabus.',
+    color: '#3b82f6',
+  },
+  {
+    step: '02',
+    icon: Brain,
+    title: 'Study at Your Pace',
+    description: 'Read chapter-wise content with clear explanations, examples, and practice questions.',
+    color: '#8b5cf6',
+  },
+  {
+    step: '03',
+    icon: CheckCircle2,
+    title: 'Take Quick Quizzes',
+    description: '10-question quizzes after each chapter test what you actually learned. Score 7/10 to pass.',
+    color: '#10b981',
+  },
+  {
+    step: '04',
+    icon: Trophy,
+    title: 'Track Your Progress',
+    description: 'See your scores, streaks, and improvement over time. Compete with friends on the leaderboard.',
+    color: '#f59e0b',
+  },
 ];
 
 const features = [
   {
-    title: 'Full Syllabus Coverage',
-    description: 'School Class 1–10, Intermediate (MPC/BiPC/CEC), B.Tech, MBBS, Law, MBA, MCA and more',
-    icon: GraduationCap,
-    color: 'bg-blue-500/15 text-blue-300',
+    icon: '🎯',
+    title: 'Your Exact Syllabus',
+    description: 'CBSE, ICSE, or any state board — we match your textbook chapter by chapter.',
+    tag: 'Personalized',
   },
   {
-    title: 'Proof of Learning',
-    description: 'Camera presence check + Anti-cheat quiz system. Only genuine learners earn. No shortcuts.',
-    icon: ShieldCheck,
-    color: 'bg-[rgba(var(--brand-rgb),0.15)] text-[var(--brand)]',
+    icon: '🧠',
+    title: 'Smart Revision',
+    description: 'Spaced repetition reminds you to revise topics just before you forget them.',
+    tag: 'Science-backed',
   },
   {
-    title: 'Spaced Revision',
-    description: 'AI-powered revision on Day 1, 3, and 7 after each topic. Science-backed memory retention.',
-    icon: BrainCircuit,
-    color: 'bg-emerald-500/15 text-emerald-300',
+    icon: '⚡',
+    title: 'Daily Challenges',
+    description: 'Quick brain-teasers every morning to keep your mind sharp and build streaks.',
+    tag: 'Fun',
   },
   {
-    title: 'The Arena',
-    description: 'Compete in 1v1 duels or 10-player tournaments. Wager points and win big. Real-time leaderboard.',
-    icon: Trophy,
-    color: 'bg-amber-500/15 text-amber-300',
+    icon: '📊',
+    title: 'Real Progress Tracking',
+    description: 'Not just marks — we measure understanding, consistency, and genuine learning.',
+    tag: 'Transparent',
   },
   {
-    title: 'LAI Score',
-    description: 'Learning Accuracy Index — your personal learning quality score. Tracks quiz, time spent and focus.',
-    icon: Target,
-    color: 'bg-cyan-500/15 text-cyan-300',
+    icon: '🎬',
+    title: 'Historical Scenarios',
+    description: 'Short videos showing how technology evolved — from ARPANET to smartphones.',
+    tag: 'Visual',
   },
   {
-    title: 'Instant UPI Payout',
-    description: 'Real money to any UPI ID. Cashfree-powered payouts. Safe, fast, and KYC-verified.',
-    icon: CreditCard,
-    color: 'bg-orange-500/15 text-orange-300',
+    icon: '🏆',
+    title: 'Leaderboard & Arena',
+    description: 'Compete with students in your class. Challenge friends to quiz battles.',
+    tag: 'Social',
   },
 ];
 
-function SectionShell({
-  id,
-  children,
-  dark = true,
-}: {
-  id?: string;
-  children: React.ReactNode;
-  dark?: boolean;
-}) {
-  return (
-    <section id={id} className={dark ? 'bg-[#050505]' : 'bg-[rgb(var(--bg-card))]'}>
-      <div className="mx-auto max-w-7xl px-5 py-20 md:px-8 md:py-24">{children}</div>
-    </section>
-  );
-}
+const testimonials = [
+  { name: 'Priya Patel', role: 'Class 12, CBSE', quote: 'The quizzes after each chapter actually make me remember things. I stopped just reading and started learning.', avatar: '👩‍🎓' },
+  { name: 'Arjun Mehta', role: 'B.Tech CSE, 2nd Year', quote: 'Daily challenges and the streak system keep me consistent. Haven\'t missed a day in 3 months.', avatar: '👨‍💻' },
+  { name: 'Sneha Reddy', role: 'Intermediate, BiPC', quote: 'The revision reminders are perfect for Biology. I always used to forget diagrams, now I actually retain them.', avatar: '👩‍🔬' },
+];
 
 export function LandingView({ onGetStarted }: LandingViewProps) {
-  const [revealed, setRevealed] = useState<Record<RevealKey, boolean>>({
-    hero: true,
-    steps: false,
-    earn: false,
-    features: false,
-    cta: false,
-  });
-  const sectionRefs = useRef<Partial<Record<Exclude<RevealKey, 'hero'>, HTMLElement | null>>>({});
-  const howItWorksRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          const key = entry.target.getAttribute('data-reveal') as Exclude<RevealKey, 'hero'> | null;
-          if (!key) return;
-          setRevealed((current) => ({ ...current, [key]: true }));
-          observer.unobserve(entry.target);
-        });
-      },
-      { threshold: 0.18 },
-    );
-
-    Object.values(sectionRefs.current).forEach((element) => {
-      if (element) observer.observe(element);
-    });
-
-    return () => observer.disconnect();
-  }, []);
-
-  const stats = useMemo(
-    () => [
-      ['🟢', '1,240 students studying right now'],
-      ['⚡', '₹45,600 earned this week'],
-      ['🔥', '89% pass rate'],
-    ],
-    [],
-  );
-
-  const scrollToHowItWorks = () => {
-    howItWorksRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const placeholderLink = (label: string) => (
-    <button type="button" onClick={() => window.alert('Coming soon')} className="transition hover:text-white">
-      {label}
-    </button>
-  );
+  const students = useCountUp(12400);
+  const chapters = useCountUp(850);
+  const quizzes = useCountUp(5200);
 
   return (
-    <div className="bg-[#050505] text-white">
-      <div className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(168,85,247,0.18),transparent_28%),radial-gradient(circle_at_80%_18%,rgba(59,130,246,0.18),transparent_28%),radial-gradient(circle_at_bottom_right,rgba(16,185,129,0.14),transparent_24%)]" />
-        <div className="absolute inset-0 opacity-[0.08] bg-[linear-gradient(to_right,rgba(255,255,255,0.14)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.14)_1px,transparent_1px)] [background-size:30px_30px]" />
+    <div className="bg-[#050505] text-white overflow-x-hidden">
+      <DeepAurora />
 
-        <SectionShell dark>
-          <div className="relative min-h-[100vh]">
-            <nav className="flex items-center justify-between py-2">
-              <div className="flex items-center gap-3">{LOGO}</div>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={onGetStarted}
-                  className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold text-white transition hover:scale-[1.02] hover:bg-white/10"
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={onGetStarted}
-                  className="rounded-xl bg-[var(--brand)] px-4 py-3 text-sm font-black text-white transition hover:scale-[1.02] hover:shadow-[0_0_32px_rgba(var(--brand-rgb),0.35)]"
-                >
-                  Create Account →
-                </button>
+      {/* Navigation */}
+      <nav className="fixed top-0 left-0 w-full z-50 px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between backdrop-blur-md border-b border-white/5 bg-black/40">
+        <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
+          {LOGO}
+        </motion.div>
+        <button onClick={onGetStarted} className="h-10 px-5 sm:px-6 bg-brand rounded-xl text-xs font-black hover:scale-105 transition-transform shadow-[0_4px_20px_rgba(var(--brand-rgb),0.3)] min-h-[44px]">
+          Log In
+        </button>
+      </nav>
+
+      <main className="relative z-10">
+
+        {/* ═══ HERO ═══ */}
+        <section className="min-h-[100dvh] pt-28 sm:pt-36 pb-10 sm:pb-20 px-4 sm:px-6 flex flex-col items-center justify-center text-center">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-full border border-brand/30 bg-brand/10 text-[10px] font-black uppercase tracking-widest text-brand mb-6 sm:mb-8">
+            <Sparkles className="w-3 h-3 sm:w-4 sm:h-4" /> Free for all students
+          </motion.div>
+
+          <motion.h1
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-black font-jakarta tracking-tight mb-5 sm:mb-8 max-w-4xl leading-[1.1]"
+          >
+            Study smarter. <br className="hidden sm:block" />
+            <span className="bg-gradient-to-r from-brand via-blue-400 to-emerald-400 bg-clip-text text-transparent">
+              Actually remember it.
+            </span>
+          </motion.h1>
+
+          <motion.p
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="text-gray-400 text-base sm:text-lg md:text-xl max-w-2xl mb-8 sm:mb-12 leading-relaxed px-2"
+          >
+            VPREPARE helps you learn your school and college syllabus with chapter-wise notes,
+            quizzes, smart revision, and daily practice — all in one place.
+          </motion.p>
+
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="flex flex-col sm:flex-row gap-3 sm:gap-4 w-full sm:w-auto px-4 sm:px-0">
+            <button onClick={onGetStarted} className="h-14 sm:h-16 px-8 sm:px-10 bg-brand rounded-2xl text-sm sm:text-base font-black hover:scale-[1.03] transition-all shadow-[0_8px_32px_rgba(var(--brand-rgb),0.4)] flex items-center justify-center gap-2 min-h-[44px]">
+              Start Learning <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+            <button
+              onClick={() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' })}
+              className="h-14 sm:h-16 px-8 sm:px-10 border border-white/10 bg-white/5 rounded-2xl text-sm sm:text-base font-bold hover:bg-white/10 transition-all backdrop-blur-md min-h-[44px]"
+            >
+              See how it works ↓
+            </button>
+          </motion.div>
+
+          {/* Subject Chips */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.5 }}
+            className="mt-12 sm:mt-16 flex flex-wrap justify-center gap-2 sm:gap-3 max-w-2xl px-2"
+          >
+            {subjects.map((s) => (
+              <div
+                key={s.name}
+                className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl border border-white/10 bg-white/5 text-xs sm:text-sm font-bold text-gray-300 hover:bg-white/10 transition-all cursor-default"
+              >
+                <span>{s.icon}</span>
+                <span>{s.name}</span>
               </div>
-            </nav>
+            ))}
+          </motion.div>
 
-            <div className="grid min-h-[calc(100vh-96px)] items-center gap-14 py-12 lg:grid-cols-[1.05fr_0.95fr]">
-              <div className={revealed.hero ? 'animate-[slide-up-fade_0.4s_ease-out]' : 'opacity-0'}>
-                <div className="inline-flex items-center gap-2 rounded-full border border-[rgba(var(--brand-rgb),0.25)] bg-[rgba(var(--brand-rgb),0.1)] px-4 py-2 text-xs font-bold text-[var(--brand)]">
-                  <Sparkles className="h-4 w-4" />
-                  🇮🇳 India's First Proof-of-Learning Platform
-                </div>
+          {/* Trust badges */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.7 }}
+            className="mt-8 sm:mt-12 flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-gray-600"
+          >
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold">
+              <Star className="w-3 h-3 sm:w-4 sm:h-4 text-amber-500 fill-amber-500" />
+              <span>4.8/5 rating</span>
+            </div>
+            <div className="w-px h-4 bg-white/10" />
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold">
+              <Users className="w-3 h-3 sm:w-4 sm:h-4 text-brand" />
+              <span>12,000+ students</span>
+            </div>
+            <div className="w-px h-4 bg-white/10" />
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold">
+              <GraduationCap className="w-3 h-3 sm:w-4 sm:h-4 text-emerald-400" />
+              <span>CBSE, ICSE & State Boards</span>
+            </div>
+          </motion.div>
+        </section>
 
-                <h1 className="mt-8 font-jakarta text-5xl font-black tracking-tight text-white md:text-7xl">
-                  <span className="block">Study Smart.</span>
-                  <span className="block bg-gradient-to-r from-[#A855F7] to-[#3B82F6] bg-clip-text text-transparent">
-                    Earn Real Money.
-                  </span>
-                </h1>
-
-                <p className="mt-6 max-w-xl text-base leading-8 text-gray-400 md:text-lg">
-                  Read, prove you learned, and get paid. 100 Points = ₹1 real money in your UPI account.
-                </p>
-
-                <div className="mt-10 flex flex-col gap-4 sm:flex-row">
-                  <button
-                    type="button"
-                    onClick={onGetStarted}
-                    className="rounded-xl bg-[var(--brand)] px-8 py-4 text-base font-black text-white transition hover:scale-[1.02] hover:shadow-[0_0_36px_rgba(var(--brand-rgb),0.35)]"
-                  >
-                    Create your smarter version →
-                  </button>
-                  <button
-                    type="button"
-                    onClick={scrollToHowItWorks}
-                    className="rounded-xl border border-white/10 bg-white/5 px-8 py-4 text-base font-semibold text-white transition hover:scale-[1.02] hover:bg-white/10"
-                  >
-                    See how it works ↓
-                  </button>
-                </div>
-
-                <div className="mt-10 grid gap-3 md:grid-cols-3">
-                  {stats.map(([icon, label], index) => (
-                    <div
-                      key={label}
-                      className="rounded-2xl border border-white/10 bg-white/5 px-4 py-4 text-sm text-gray-200 animate-[slide-up-fade_0.4s_ease-out]"
-                      style={{ animationDelay: `${150 + index * 110}ms` }}
-                    >
-                      <span className="mr-2">{icon}</span>
-                      {label}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="hidden lg:flex lg:justify-end">
-                <div className="relative w-full max-w-md animate-[slide-up-fade_0.4s_ease-out] rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(19,19,27,0.96),rgba(10,10,10,0.96))] p-5 shadow-[0_40px_120px_rgba(0,0,0,0.65)]">
-                  <div className="absolute -left-16 top-16 h-28 w-28 rounded-full bg-[rgba(var(--brand-rgb),0.18)] blur-3xl" />
-                  <div className="absolute -right-10 bottom-12 h-24 w-24 rounded-full bg-blue-500/20 blur-3xl" />
-                  <div className="rounded-[1.75rem] border border-white/10 bg-black/40 p-5">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs uppercase tracking-[0.22em] text-gray-500">Points Balance</p>
-                        <p className="mt-2 font-jakarta text-3xl font-black text-white">2,450 pts = ₹24.50</p>
-                      </div>
-                      <div className="rounded-2xl bg-[rgba(var(--brand-rgb),0.15)] p-3 text-[var(--brand)]">
-                        <WalletCards className="h-6 w-6" />
-                      </div>
-                    </div>
-
-                    <div className="mt-6 grid gap-3">
-                      <div className="rounded-2xl border border-orange-400/20 bg-orange-500/10 p-4">
-                        <p className="text-xs uppercase tracking-[0.22em] text-orange-200/80">Streak</p>
-                        <p className="mt-2 flex items-center gap-2 text-lg font-black text-white">
-                          <Flame className="h-5 w-5 text-orange-400" />
-                          🔥 7 day streak
-                        </p>
-                      </div>
-                      <div className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4">
-                        <p className="text-xs uppercase tracking-[0.22em] text-emerald-200/80">Recent</p>
-                        <p className="mt-2 text-lg font-black text-white">+150 pts · DSA Quiz Passed</p>
-                      </div>
-                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                        <div className="flex items-center justify-between">
-                          <p className="text-sm font-semibold text-white">UPI Ready</p>
-                          <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300">Live</span>
-                        </div>
-                        <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
-                          <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-emerald-400 to-blue-500" />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+        {/* ═══ ANIMATED STATS ═══ */}
+        <section className="py-12 sm:py-20 px-4 sm:px-6 border-t border-white/5 bg-black/30">
+          <div className="max-w-4xl mx-auto grid grid-cols-3 gap-4 sm:gap-8">
+            <div ref={students.ref} className="text-center">
+              <p className="text-2xl sm:text-4xl md:text-5xl font-black text-white">{students.count.toLocaleString()}+</p>
+              <p className="text-[9px] sm:text-xs font-bold text-gray-500 mt-1 sm:mt-2">Students learning</p>
+            </div>
+            <div ref={chapters.ref} className="text-center">
+              <p className="text-2xl sm:text-4xl md:text-5xl font-black text-brand">{chapters.count}+</p>
+              <p className="text-[9px] sm:text-xs font-bold text-gray-500 mt-1 sm:mt-2">Chapters covered</p>
+            </div>
+            <div ref={quizzes.ref} className="text-center">
+              <p className="text-2xl sm:text-4xl md:text-5xl font-black text-emerald-400">{quizzes.count.toLocaleString()}+</p>
+              <p className="text-[9px] sm:text-xs font-bold text-gray-500 mt-1 sm:mt-2">Quizzes taken today</p>
             </div>
           </div>
-        </SectionShell>
+        </section>
 
-        <SectionShell dark={false}>
-          <div
-            ref={(node) => {
-              howItWorksRef.current = node;
-              sectionRefs.current.steps = node;
-            }}
-            data-reveal="steps"
-            className={revealed.steps ? 'animate-[slide-up-fade_0.4s_ease-out]' : 'opacity-0'}
-          >
-            <div className="mx-auto max-w-2xl text-center">
-              <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[var(--brand)]">How VprepaRe Works</p>
-              <h2 className="mt-4 font-jakarta text-3xl font-black tracking-tight text-white md:text-4xl">
-                4 simple steps to study and earn
-              </h2>
+        {/* ═══ HOW IT WORKS ═══ */}
+        <section id="how-it-works" className="py-16 sm:py-32 px-4 sm:px-6 border-t border-white/5">
+          <div className="max-w-6xl mx-auto">
+            <div className="text-center mb-12 sm:mb-20">
+              <p className="text-[10px] sm:text-xs font-black text-brand uppercase tracking-widest mb-3">Simple & effective</p>
+              <h2 className="text-2xl sm:text-4xl md:text-5xl font-black font-jakarta tracking-tight">How VPREPARE works</h2>
+              <p className="text-gray-500 text-sm sm:text-base mt-3 max-w-xl mx-auto">Four steps from opening the app to genuinely understanding your syllabus.</p>
             </div>
 
-            <div className="mt-16 grid gap-6 lg:grid-cols-4">
-              {steps.map((step, index) => (
-                <div key={step.number} className="relative">
-                  <div className="rounded-[1.75rem] border border-white/10 bg-[#050505] p-6">
-                    <div className="flex items-center justify-between">
-                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[rgba(var(--brand-rgb),0.16)] text-2xl">
-                        {step.icon}
-                      </div>
-                      <span className="font-jakarta text-2xl font-black text-[var(--brand)]">{step.number}</span>
-                    </div>
-                    <h3 className="mt-6 font-jakarta text-2xl font-black tracking-tight text-white">{step.title}</h3>
-                    <p className="mt-4 text-sm leading-7 text-gray-400">{step.description}</p>
-                    <div className="mt-6">{step.visual}</div>
-                  </div>
-
-                  {index < steps.length - 1 ? (
-                    <>
-                      <div className="absolute -right-5 top-1/2 hidden h-[2px] w-10 -translate-y-1/2 border-t border-dashed border-[rgba(var(--brand-rgb),0.55)] lg:block" />
-                      <ArrowRight className="absolute -right-7 top-1/2 hidden h-4 w-4 -translate-y-1/2 text-[var(--brand)] lg:block" />
-                    </>
-                  ) : null}
-
-                  {index < steps.length - 1 ? (
-                    <div className="mx-auto mt-4 flex h-8 w-[2px] border-l border-dashed border-[rgba(var(--brand-rgb),0.55)] lg:hidden" />
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </div>
-        </SectionShell>
-
-        <SectionShell dark>
-          <div
-            ref={(node) => {
-              sectionRefs.current.earn = node;
-            }}
-            data-reveal="earn"
-            className={revealed.earn ? 'animate-[slide-up-fade_0.4s_ease-out]' : 'opacity-0'}
-          >
-            <div className="mx-auto max-w-2xl text-center">
-              <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[var(--brand)]">What You Earn</p>
-              <h2 className="mt-4 font-jakarta text-3xl font-black tracking-tight text-white md:text-4xl">
-                Every proof-of-learning action adds up
-              </h2>
-            </div>
-
-            <div className="mt-14 overflow-hidden rounded-[1.75rem] border border-white/10 bg-[rgb(var(--bg-card))]">
-              <div className="grid grid-cols-[1.4fr_0.6fr] border-b border-white/10 bg-white/5 px-6 py-4 text-sm font-bold text-white">
-                <div>Action</div>
-                <div>Points</div>
-              </div>
-              {earnRows.map(([label, value]) => (
-                <div key={label} className="grid grid-cols-[1.4fr_0.6fr] border-b border-white/10 px-6 py-4 text-sm text-gray-300 last:border-b-0">
-                  <div>{label}</div>
-                  <div className="font-bold text-white">{value}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-6 flex flex-col gap-3 text-sm text-gray-400 md:flex-row md:justify-center md:gap-8">
-              <p>1000 pts = ₹10 (UPI minimum redeem)</p>
-              <p>300 pts = ₹3 (Gift voucher minimum)</p>
-            </div>
-          </div>
-        </SectionShell>
-
-        <SectionShell dark={false}>
-          <div
-            ref={(node) => {
-              sectionRefs.current.features = node;
-            }}
-            data-reveal="features"
-            className={revealed.features ? 'animate-[slide-up-fade_0.4s_ease-out]' : 'opacity-0'}
-          >
-            <div className="mx-auto max-w-2xl text-center">
-              <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[var(--brand)]">Everything You Need to Learn & Earn</p>
-              <h2 className="mt-4 font-jakarta text-3xl font-black tracking-tight text-white md:text-4xl">
-                Built for serious learners who want real outcomes
-              </h2>
-            </div>
-
-            <div className="mt-14 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-              {features.map((feature) => {
-                const Icon = feature.icon;
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+              {howItWorks.map((item, i) => {
+                const Icon = item.icon;
                 return (
-                  <div
-                    key={feature.title}
-                    className="rounded-2xl border border-white/10 bg-[rgb(var(--bg-card))] p-6 transition hover:-translate-y-1 hover:border-[rgba(var(--brand-rgb),0.3)]"
+                  <motion.div
+                    key={i}
+                    whileHover={{ y: -8 }}
+                    className="relative rounded-[2rem] border border-white/10 bg-white/[0.03] p-6 sm:p-8 group transition-all"
                   >
-                    <div className={`flex h-14 w-14 items-center justify-center rounded-2xl ${feature.color}`}>
-                      <Icon className="h-6 w-6" />
+                    <div className="absolute inset-0 rounded-[2rem] opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: `radial-gradient(circle at top, ${item.color}10, transparent 60%)` }} />
+                    <div className="relative z-10">
+                      <div className="flex items-center justify-between mb-6">
+                        <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${item.color}15` }}>
+                          <Icon className="w-5 h-5" style={{ color: item.color }} />
+                        </div>
+                        <span className="text-xl font-black text-white/10">{item.step}</span>
+                      </div>
+                      <h3 className="text-lg sm:text-xl font-black text-white mb-2">{item.title}</h3>
+                      <p className="text-xs sm:text-sm text-gray-500 leading-relaxed">{item.description}</p>
                     </div>
-                    <h3 className="mt-5 font-jakarta text-2xl font-black tracking-tight text-white">{feature.title}</h3>
-                    <p className="mt-4 text-sm leading-7 text-gray-400">{feature.description}</p>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
           </div>
-        </SectionShell>
+        </section>
 
-        <SectionShell dark>
-          <div
-            ref={(node) => {
-              sectionRefs.current.cta = node;
-            }}
-            data-reveal="cta"
-            className={revealed.cta ? 'animate-[slide-up-fade_0.4s_ease-out]' : 'opacity-0'}
-          >
-            <div className="rounded-[2rem] border border-[rgba(var(--brand-rgb),0.22)] bg-gradient-to-r from-[rgba(var(--brand-rgb),0.2)] to-blue-500/20 px-6 py-12 text-center md:px-10">
-              <h2 className="font-jakarta text-3xl font-black tracking-tight text-white md:text-5xl">
-                Ready to get paid for studying?
-              </h2>
-              <p className="mx-auto mt-4 max-w-2xl text-base leading-8 text-gray-200">
-                Join 12,000+ students already earning on VprepaRe
-              </p>
-              <button
-                type="button"
-                onClick={onGetStarted}
-                className="mt-8 rounded-xl bg-[var(--brand)] px-8 py-4 text-base font-black text-white transition hover:scale-[1.02] hover:shadow-[0_0_36px_rgba(var(--brand-rgb),0.35)]"
-              >
-                Create your smarter version →
-              </button>
-              <p className="mt-5 text-sm text-gray-200/80">Free forever · No credit card · Instant UPI payouts</p>
+        {/* ═══ FEATURES ═══ */}
+        <section className="py-16 sm:py-32 px-4 sm:px-6 border-t border-white/5 bg-black/20">
+          <div className="max-w-6xl mx-auto">
+            <div className="text-center mb-12 sm:mb-20">
+              <p className="text-[10px] sm:text-xs font-black text-emerald-400 uppercase tracking-widest mb-3">Everything you need</p>
+              <h2 className="text-2xl sm:text-4xl md:text-5xl font-black font-jakarta tracking-tight">Built for real students</h2>
+              <p className="text-gray-500 text-sm sm:text-base mt-3 max-w-xl mx-auto">Not just another notes app. VPREPARE is designed to help you actually understand and remember.</p>
             </div>
 
-            <footer className="mt-16 flex flex-col gap-6 border-t border-white/10 pt-8 text-sm text-gray-400 md:flex-row md:items-center md:justify-between">
-              <div>
-                <div className="flex items-center gap-3">{LOGO}</div>
-                <p className="mt-2">India's First Proof-of-Learning Platform</p>
-              </div>
-              <div className="flex flex-wrap gap-4">
-                {placeholderLink('Privacy Policy')}
-                {placeholderLink('Terms of Use')}
-                {placeholderLink('Security')}
-                {placeholderLink('Contact')}
-              </div>
-              <p>© 2026 VprepaRe. Made with ❤️ in India 🇮🇳</p>
-            </footer>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+              {features.map((f, i) => (
+                <motion.div key={i} whileHover={{ y: -4 }} className="group rounded-[1.75rem] border border-white/10 bg-white/[0.03] p-6 sm:p-8 transition-all">
+                  <div className="flex items-start justify-between mb-4 sm:mb-6">
+                    <span className="text-3xl sm:text-4xl">{f.icon}</span>
+                    <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full border border-white/10 bg-white/5 text-gray-500">{f.tag}</span>
+                  </div>
+                  <h4 className="text-base sm:text-lg font-black text-white mb-2">{f.title}</h4>
+                  <p className="text-xs sm:text-sm text-gray-500 leading-relaxed">{f.description}</p>
+                </motion.div>
+              ))}
+            </div>
           </div>
-        </SectionShell>
-      </div>
+        </section>
+
+        {/* ═══ TESTIMONIALS ═══ */}
+        <section className="py-16 sm:py-32 px-4 sm:px-6 border-t border-white/5">
+          <div className="max-w-6xl mx-auto">
+            <div className="text-center mb-12 sm:mb-16">
+              <p className="text-[10px] sm:text-xs font-black text-amber-400 uppercase tracking-widest mb-3">Student reviews</p>
+              <h2 className="text-2xl sm:text-4xl md:text-5xl font-black font-jakarta tracking-tight">Hear from our students</h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+              {testimonials.map((t, i) => (
+                <motion.div key={i} whileHover={{ y: -5 }} className="rounded-[2rem] border border-white/10 bg-white/[0.03] backdrop-blur-sm p-6 sm:p-8">
+                  <div className="flex items-center gap-1 mb-4">
+                    {[...Array(5)].map((_, s) => (
+                      <Star key={s} className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                    ))}
+                  </div>
+                  <p className="text-sm sm:text-base text-gray-300 leading-relaxed mb-6 italic">"{t.quote}"</p>
+                  <div className="flex items-center gap-3">
+                    <span className="text-2xl">{t.avatar}</span>
+                    <div>
+                      <p className="text-sm font-black text-white">{t.name}</p>
+                      <p className="text-[10px] sm:text-xs font-bold text-gray-500">{t.role}</p>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ═══ CTA ═══ */}
+        <section className="py-16 sm:py-32 px-4 sm:px-6 text-center overflow-hidden relative">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-96 bg-brand/5 blur-[150px]" />
+          <div className="relative z-10 max-w-3xl mx-auto glass-card rounded-[2rem] sm:rounded-[3rem] p-8 sm:p-12 lg:p-16 border-brand/20 shadow-2xl shadow-brand/10">
+            <GraduationCap className="w-10 h-10 sm:w-12 sm:h-12 text-brand mx-auto mb-6" />
+            <h2 className="text-2xl sm:text-4xl md:text-5xl font-black font-jakarta mb-4 sm:mb-6 leading-tight tracking-tight">
+              Ready to study better?
+            </h2>
+            <p className="text-gray-400 text-sm sm:text-base mb-8 sm:mb-10 max-w-md mx-auto">
+              Join thousands of students who are actually understanding their subjects, not just reading them.
+            </p>
+            <button onClick={onGetStarted} className="h-14 sm:h-16 px-8 sm:px-12 bg-brand text-white font-black text-sm sm:text-base rounded-2xl hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(var(--brand-rgb),0.4)] min-h-[44px] flex items-center justify-center gap-2 mx-auto">
+              Create Free Account <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+
+          </div>
+        </section>
+
+        {/* ═══ FOOTER ═══ */}
+        <footer className="py-10 sm:py-16 px-4 sm:px-6 border-t border-white/5 text-center">
+          <div className="mb-6 flex justify-center">{LOGO}</div>
+          <p className="text-gray-600 text-[10px] sm:text-xs font-bold mb-4">India's learning platform for students who want to actually understand.</p>
+          <div className="flex flex-wrap justify-center gap-4 sm:gap-8 mb-6 text-gray-500 text-[10px] sm:text-xs font-bold">
+            <button className="hover:text-white transition-colors min-h-[44px]">About</button>
+            <button className="hover:text-white transition-colors min-h-[44px]">Privacy</button>
+            <button className="hover:text-white transition-colors min-h-[44px]">Terms</button>
+            <button className="hover:text-white transition-colors min-h-[44px]">Contact</button>
+          </div>
+          <p className="text-gray-700 text-[9px] sm:text-[10px] font-bold">© 2026 VPREPARE. Made with ❤️ for Indian students.</p>
+        </footer>
+      </main>
     </div>
   );
 }

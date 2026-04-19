@@ -80,4 +80,75 @@
   .font-jakarta {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
   }
+
+  .glass-card {
+    @apply backdrop-blur-2xl bg-white/[0.03] border border-white/10;
+  }
+
+  /* Deep Aurora Background Animation */
+  .aurora-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    background: #050505;
+    overflow: hidden;
+  }
+
+  .aurora {
+    position: absolute;
+    width: 150%;
+    height: 150%;
+    top: -25%;
+    left: -25%;
+    background: radial-gradient(
+      circle at 50% 50%,
+      rgba(var(--brand-rgb), 0.15) 0%,
+      rgba(59, 130, 246, 0.15) 25%,
+      rgba(168, 85, 247, 0.1) 50%,
+      transparent 100%
+    );
+    filter: blur(80px);
+    animation: aurora-rotate 30s linear infinite;
+  }
+
+  .aurora-secondary {
+    position: absolute;
+    width: 120%;
+    height: 120%;
+    top: -10%;
+    left: -10%;
+    background: radial-gradient(
+      circle at 20% 80%,
+      rgba(16, 185, 129, 0.08) 0%,
+      rgba(59, 130, 246, 0.08) 40%,
+      transparent 80%
+    );
+    filter: blur(60px);
+    animation: aurora-rotate-reverse 45s linear infinite;
+  }
+
+  @keyframes aurora-rotate {
+    from { transform: rotate(0deg) scale(1); }
+    50% { transform: rotate(180deg) scale(1.1); }
+    to { transform: rotate(360deg) scale(1); }
+  }
+
+  @keyframes aurora-rotate-reverse {
+    from { transform: rotate(360deg) scale(1.1); }
+    50% { transform: rotate(180deg) scale(1); }
+    to { transform: rotate(0deg) scale(1.1); }
+  }
+
+  @keyframes slide-up-fade {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
 }
