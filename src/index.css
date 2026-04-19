@@ -151,4 +151,10 @@
     from { opacity: 0; }
     to { opacity: 1; }
   }
+
+  @keyframes scan {
+    from { transform: translateY(0); }
+    50% { transform: translateY(100px); }
+    to { transform: translateY(0); }
+  }
 }

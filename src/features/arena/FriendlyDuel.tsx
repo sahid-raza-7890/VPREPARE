@@ -1,18 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useUserStore } from '../../store/userStore';
 
-const DUEL_QUESTIONS = [
-  { q: 'What is the time complexity of binary search?', opts: ['O(n)', 'O(log n)', 'O(n²)', 'O(1)'], ans: 1 },
-  { q: 'Which data structure uses FIFO?', opts: ['Stack', 'Queue', 'Tree', 'Graph'], ans: 1 },
-  { q: 'HTTP status code 404 means?', opts: ['Server error', 'Redirect', 'Not found', 'Forbidden'], ans: 2 },
-  { q: 'SQL JOIN combines?', opts: ['Rows from one table', 'Rows from multiple tables', 'Columns only', 'Indexes'], ans: 1 },
-  { q: 'What does CSS stand for?', opts: ['Creative Style System', 'Cascading Style Sheets', 'Computer Style Syntax', 'Code Style Schema'], ans: 1 },
-  { q: 'Which sorting algorithm is O(n log n) average?', opts: ['Bubble Sort', 'Selection Sort', 'Merge Sort', 'Insertion Sort'], ans: 2 },
-  { q: 'What is encapsulation in OOP?', opts: ['Code reuse', 'Hiding internal state', 'Multiple inheritance', 'Method overloading'], ans: 1 },
-  { q: 'Which protocol is stateless?', opts: ['FTP', 'HTTP', 'TCP', 'SSH'], ans: 1 },
-];
-
-const BOT_NAMES = ['AlgoMaster_99', 'ByteQueen', 'NeuralNinja', 'DataDragon', 'CodePhoenix'];
+const DUEL_QUESTIONS: any[] = [];
 
 interface FriendlyDuelProps {
   onClose: () => void;
@@ -23,7 +12,7 @@ export const FriendlyDuel: React.FC<FriendlyDuelProps> = ({ onClose }) => {
 
   const [phase, setPhase] = useState<'wager' | 'matching' | 'battle' | 'result'>('wager');
   const [wager, setWager] = useState(100);
-  const [botName] = useState(BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)]);
+  const [botName] = useState('Opponent');
 
   // Battle state
   const [questions] = useState(() => [...DUEL_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, 5));
@@ -37,10 +26,10 @@ export const FriendlyDuel: React.FC<FriendlyDuelProps> = ({ onClose }) => {
 
   // Timer countdown
   useEffect(() => {
-    if (phase !== 'battle' || showResult) return;
+    if (phase !== 'battle' || showResult || questions.length === 0) return;
     if (timer <= 0) {
       const q = questions[qIdx];
-      if (botAnswerRef.current === q.ans) setBotScore(s => s + 1);
+      if (q && botAnswerRef.current === q.ans) setBotScore(s => s + 1);
       if (qIdx >= questions.length - 1) { setPhase('result'); return; }
       setShowResult(true);
       setTimeout(() => { setQIdx(i => i + 1); setTimer(10); setUserAnswer(null); botAnswerRef.current = null; setShowResult(false); }, 1200);
@@ -48,7 +37,7 @@ export const FriendlyDuel: React.FC<FriendlyDuelProps> = ({ onClose }) => {
     }
     const t = setTimeout(() => setTimer(prev => prev - 1), 1000);
     return () => clearTimeout(t);
-  }, [timer, phase, showResult]);
+  }, [timer, phase, showResult, qIdx, questions]);
 
   // Bot answer simulation
   useEffect(() => {
@@ -56,9 +45,10 @@ export const FriendlyDuel: React.FC<FriendlyDuelProps> = ({ onClose }) => {
     botAnswerRef.current = null;
     const delay = 1000 + Math.random() * 3000;
     const timeout = setTimeout(() => {
+      if (questions.length === 0) return;
       const botCorrect = Math.random() < 0.6;
       const q = questions[qIdx];
-      botAnswerRef.current = botCorrect ? q.ans : (q.ans + 1 + Math.floor(Math.random() * 3)) % 4;
+      if (q) botAnswerRef.current = botCorrect ? q.ans : (q.ans + 1 + Math.floor(Math.random() * 3)) % 4;
     }, delay);
     return () => clearTimeout(timeout);
   }, [qIdx, phase, showResult]);
@@ -142,7 +132,13 @@ export const FriendlyDuel: React.FC<FriendlyDuelProps> = ({ onClose }) => {
       )}
 
       {/* BATTLE */}
-      {phase === 'battle' && (
+      {phase === 'battle' && questions.length === 0 ? (
+        <div className="max-w-3xl mx-auto text-center py-20">
+          <p className="text-xl font-black text-gray-400">Match interrupted.</p>
+          <p className="text-sm text-gray-600 mt-2">No arena questions currently available in database.</p>
+          <button onClick={() => { addPoints(wager); onClose(); }} className="mt-6 w-full py-4 rounded-xl text-xs font-black uppercase tracking-widest bg-white text-black hover:bg-brand hover:text-white transition-all">Claim Wager Refund & Exit</button>
+        </div>
+      ) : phase === 'battle' && (
         <div className="max-w-3xl mx-auto">
           <div className="flex items-center justify-between mb-6 bg-[rgb(var(--bg-card))] border border-white/10 rounded-2xl p-4">
             <div className="flex items-center gap-3">
@@ -161,7 +157,7 @@ export const FriendlyDuel: React.FC<FriendlyDuelProps> = ({ onClose }) => {
           <div className="h-1 bg-white/5 rounded-full mb-6 overflow-hidden"><div className={`h-full rounded-full transition-all duration-1000 ${timer <= 3 ? 'bg-red-500' : 'bg-brand'}`} style={{ width: `${(timer / 10) * 100}%` }} /></div>
           <h2 className="text-xl font-black text-white mb-6 leading-snug">{questions[qIdx].q}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {questions[qIdx].opts.map((opt, i) => {
+            {questions[qIdx].opts.map((opt: string, i: number) => {
               const isCorrect = i === questions[qIdx].ans;
               const isSelected = userAnswer === i;
               return (

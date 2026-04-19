@@ -1,31 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import confetti from 'canvas-confetti';
 import { useUserStore } from '../../store/userStore';
+import { supabase } from '../../lib/supabase';
 
-const TOURNAMENT_QUESTIONS = [
-  { q: 'What is the output of: typeof null?', opts: ['null', 'undefined', 'object', 'boolean'], ans: 2 },
-  { q: 'Which layer of OSI handles routing?', opts: ['Transport', 'Network', 'Data Link', 'Session'], ans: 1 },
-  { q: 'Big-O of accessing a hash map element?', opts: ['O(n)', 'O(1)', 'O(log n)', 'O(n²)'], ans: 1 },
-  { q: 'What does ACID stand for in databases?', opts: ['Atomicity, Consistency, Isolation, Durability', 'Access, Create, Insert, Delete', 'Aggregate, Combine, Integrate, Deploy', 'Authentication, Caching, Indexing, Distribution'], ans: 0 },
-  { q: 'Which protocol uses port 443?', opts: ['HTTP', 'FTP', 'HTTPS', 'SSH'], ans: 2 },
-  { q: 'React useEffect cleanup runs when?', opts: ['On mount only', 'On unmount/re-render', 'Never', 'On first render'], ans: 1 },
-  { q: 'What is a deadlock?', opts: ['Fast execution', 'Circular waiting between processes', 'Memory overflow', 'Race condition'], ans: 1 },
-  { q: 'Which is NOT a JavaScript data type?', opts: ['Symbol', 'Float', 'BigInt', 'Undefined'], ans: 1 },
-  { q: 'DNS resolves what?', opts: ['IP to MAC', 'Domain to IP', 'Port to process', 'URL to URI'], ans: 1 },
-  { q: 'What is polymorphism?', opts: ['One interface, many implementations', 'One class only', 'No inheritance', 'Static typing'], ans: 0 },
-];
-
-const FAKE_PLAYERS = [
-  { name: 'NexaByte', rank: 'Diamond' },
-  { name: 'ZeroX_Dev', rank: 'Platinum' },
-  { name: 'QuantumCoder', rank: 'Master' },
-  { name: 'BinaryBlaze', rank: 'Diamond' },
-  { name: 'SyntaxSurfer', rank: 'Gold' },
-  { name: 'DataVortex', rank: 'Platinum' },
-  { name: 'CipherKing', rank: 'Master' },
-  { name: 'PixelPioneer', rank: 'Gold' },
-  { name: 'AlgoAce', rank: 'Diamond' },
-];
+const TOURNAMENT_QUESTIONS: any[] = [];
 
 interface ProTournamentProps {
   onClose: () => void;
@@ -48,8 +26,26 @@ export const ProTournament: React.FC<ProTournamentProps> = ({ onClose }) => {
   const [score, setScore] = useState(0);
   const [answered, setAnswered] = useState(false);
 
-  // Fake leaderboard
-  const [fakeScores, setFakeScores] = useState<number[]>(FAKE_PLAYERS.map(() => 0));
+  // Opponent state
+  const [opponents, setOpponents] = useState<{name: string, rank: string}[]>([]);
+  const [fakeScores, setFakeScores] = useState<number[]>(Array(9).fill(0));
+
+  useEffect(() => {
+    async function loadOpponents() {
+      const { data } = await supabase.from('profiles').select('display_name, email, tier').limit(30);
+      let players = (data || []).map(p => ({
+        name: p.display_name || p.email?.split('@')[0] || 'Unknown User',
+        rank: p.tier || 'Silver'
+      }));
+      // Shuffle to get a random set of players
+      players = players.sort(() => Math.random() - 0.5).slice(0, 9);
+      
+      // Do not pad with bots for production
+      setOpponents(players);
+      setFakeScores(players.map(() => 0));
+    }
+    void loadOpponents();
+  }, []);
 
   // Lobby countdown
   useEffect(() => {
@@ -106,7 +102,7 @@ export const ProTournament: React.FC<ProTournamentProps> = ({ onClose }) => {
   const leaderboard = useMemo(() => {
     const entries = [
       { name: 'You', score, isUser: true, rank: '' },
-      ...FAKE_PLAYERS.map((p, i) => ({ name: p.name, score: fakeScores[i], isUser: false, rank: p.rank })),
+      ...opponents.map((p, i) => ({ name: p.name, score: fakeScores[i], isUser: false, rank: p.rank })),
     ].sort((a, b) => b.score - a.score);
     return entries;
   }, [score, fakeScores]);
@@ -162,7 +158,7 @@ export const ProTournament: React.FC<ProTournamentProps> = ({ onClose }) => {
               </div>
               <div className="text-center">
                 <p className="text-[9px] font-black text-gray-500 uppercase tracking-widest">Players</p>
-                <p className="text-base font-black text-white">{registered ? '10/10' : '9/10'}</p>
+                <p className="text-base font-black text-white">{registered ? (opponents.length + 1) + '/10' : opponents.length + '/10'}</p>
               </div>
             </div>
           </div>
@@ -193,7 +189,13 @@ export const ProTournament: React.FC<ProTournamentProps> = ({ onClose }) => {
       )}
 
       {/* PLAYING */}
-      {phase === 'playing' && (
+      {phase === 'playing' && questions.length === 0 ? (
+        <div className="max-w-4xl mx-auto text-center py-20">
+          <p className="text-xl font-black text-gray-400">Tournament interrupted.</p>
+          <p className="text-sm text-gray-600 mt-2">No arena questions currently available in database.</p>
+          <button onClick={() => { addPoints(ENTRY_FEE); onClose(); }} className="mt-6 w-full py-4 rounded-xl text-xs font-black uppercase tracking-widest bg-white text-black hover:bg-yellow-500 hover:text-black transition-all">Refund {ENTRY_FEE} PTS & Exit</button>
+        </div>
+      ) : phase === 'playing' && (
         <div className="max-w-4xl mx-auto flex gap-6 flex-col lg:flex-row">
           {/* Quiz */}
           <div className="flex-1">
@@ -207,7 +209,7 @@ export const ProTournament: React.FC<ProTournamentProps> = ({ onClose }) => {
             <h2 className="text-lg font-black text-white mb-6">{questions[qIdx].q}</h2>
 
             <div className="space-y-3">
-              {questions[qIdx].opts.map((opt, i) => {
+              {questions[qIdx].opts.map((opt: string, i: number) => {
                 const isCorrect = i === questions[qIdx].ans;
                 const isSelected = answered && i === questions[qIdx].ans;
                 return (

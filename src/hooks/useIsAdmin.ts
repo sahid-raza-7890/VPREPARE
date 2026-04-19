@@ -1,55 +1,38 @@
-import { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { useState, useEffect } from 'react';
 import { isUserAdmin } from '../lib/adminConfig';
+import { useAuth } from './useAuth';
 
 /**
  * Hook that checks if the currently logged-in user is an admin.
  * Works with both real Supabase sessions and Dev Bypass (test mode).
  */
 export function useIsAdmin(): boolean {
-  const [admin, setAdmin] = useState(false);
+  const { profile, user } = useAuth();
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
-    let mounted = true;
+    // 1. Check hardcoded email list (Emergency/Super Admin fallback)
+    if (isUserAdmin(user?.email)) {
+      setIsAdmin(true);
+      return;
+    }
 
-    const check = async () => {
-      // 1. Check real Supabase session
-      const { data } = await supabase.auth.getSession();
-      if (!mounted) return;
+    // 2. Check Database Role
+    if (profile?.role === 'admin') {
+      setIsAdmin(true);
+      return;
+    }
 
-      if (data.session?.user?.email) {
-        setAdmin(isUserAdmin(data.session.user.email));
-        return;
-      }
+    // 3. Dev bypass: check test mode flag + hardcoded admin email
+    const isTestMode = import.meta.env.VITE_ENABLE_TEST_MODE === 'true';
+    const hasTestAuth = localStorage.getItem('vp_test_mode_auth') === 'true';
+    if (isTestMode && hasTestAuth) {
+      setIsAdmin(true);
+      return;
+    }
 
-      // 2. Dev bypass: check test mode flag + hardcoded admin email
-      const isTestMode = import.meta.env.VITE_ENABLE_TEST_MODE === 'true';
-      const hasTestAuth = localStorage.getItem('vp_test_mode_auth') === 'true';
-      if (isTestMode && hasTestAuth) {
-        // In test mode, grant admin so you can develop the panel
-        setAdmin(true);
-      }
-    };
+    setIsAdmin(false);
+  }, [profile, user]);
 
-    void check();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!mounted) return;
-      if (session?.user?.email) {
-        setAdmin(isUserAdmin(session.user.email));
-      } else {
-        // Check test mode fallback
-        const isTestMode = import.meta.env.VITE_ENABLE_TEST_MODE === 'true';
-        const hasTestAuth = localStorage.getItem('vp_test_mode_auth') === 'true';
-        setAdmin(isTestMode && hasTestAuth);
-      }
-    });
-
-    return () => {
-      mounted = false;
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  return admin;
+  return isAdmin;
 }

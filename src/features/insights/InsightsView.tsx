@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import { DAILY_INSIGHTS } from '../../lib/constants';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useUserStore } from '../../store/userStore';
+import { supabase } from '../../lib/supabase';
 
 export const InsightsView: React.FC = () => {
   const { addPoints, addNotification, setStreakDays, updateLaiScores, currentPoints } = useUserStore();
@@ -10,6 +10,28 @@ export const InsightsView: React.FC = () => {
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isFirstTry, setIsFirstTry] = useState(true);
+  const [topUsers, setTopUsers] = useState<any[]>([]);
+  const [dailyChallenges, setDailyChallenges] = useState<any[]>([]);
+
+  useEffect(() => {
+    async function fetchInsightsData() {
+      // Fetch users
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('*')
+        .order('points', { ascending: false })
+        .limit(3);
+      if (profiles) setTopUsers(profiles);
+
+      // Fetch dynamic challenges
+      const { data: challenges } = await supabase
+        .from('daily_challenges')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (challenges) setDailyChallenges(challenges);
+    }
+    void fetchInsightsData();
+  }, []);
 
   const handleOpenChallenge = (challenge: any) => { 
     setActiveChallenge(challenge); 
@@ -63,13 +85,6 @@ export const InsightsView: React.FC = () => {
     return { label: 'Easy', color: '#22c55e', emoji: '🟢', bg: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' };
   };
 
-  // Mock leaderboard data
-  const todayTopSolvers = [
-    { name: 'Priya P.', solved: 4, avatar: '🧑‍💻' },
-    { name: 'Arjun K.', solved: 3, avatar: '👨‍🎓' },
-    { name: 'Sneha R.', solved: 3, avatar: '👩‍🔬' },
-  ];
-
   return (
     <div className="animate-[slide-up-fade_0.4s_ease-out] w-full h-full flex flex-col pt-4 sm:pt-6">
       {challengeView === 'grid' && (
@@ -103,13 +118,14 @@ export const InsightsView: React.FC = () => {
           {/* Today's Top Solvers — Mini Leaderboard */}
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-6 sm:mb-8 px-1">
             <span className="text-[9px] sm:text-[10px] font-black text-gray-600 uppercase tracking-widest">Today's Top:</span>
-            {todayTopSolvers.map((solver, i) => (
+            {topUsers.map((user, i) => (
               <div key={i} className="flex items-center gap-1.5 bg-white/5 border border-white/10 px-2.5 py-1.5 rounded-full">
-                <span className="text-xs sm:text-sm">{solver.avatar}</span>
-                <span className="text-[9px] sm:text-[10px] font-bold text-gray-400">{solver.name}</span>
-                <span className="text-[9px] sm:text-[10px] font-black text-brand">{solver.solved}✓</span>
+                <span className="text-xs sm:text-sm">🧑‍💻</span>
+                <span className="text-[9px] sm:text-[10px] font-bold text-gray-400">{user.display_name || 'User'}</span>
+                <span className="text-[9px] sm:text-[10px] font-black text-brand">{user.points}pts</span>
               </div>
             ))}
+            {topUsers.length === 0 && <span className="text-[9px] text-gray-600 font-bold">No data yet</span>}
           </div>
 
           {/* Filter Tags */}
@@ -122,7 +138,13 @@ export const InsightsView: React.FC = () => {
 
           {/* Challenge Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-            {DAILY_INSIGHTS.map((challenge: any) => {
+            {dailyChallenges.length === 0 ? (
+              <div className="col-span-full py-8 text-center bg-white/5 rounded-2xl border border-white/5">
+                <div className="text-3xl mb-2 opacity-50">🎯</div>
+                <p className="text-sm font-bold text-gray-400">No active challenges for today.</p>
+                <p className="text-xs text-gray-600 mt-1">Check back later when new challenges are posted!</p>
+              </div>
+            ) : dailyChallenges.map((challenge: any) => {
               const diff = getDifficulty(challenge);
               return (
                 <div

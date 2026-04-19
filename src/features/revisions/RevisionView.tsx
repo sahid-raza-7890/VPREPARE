@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useAuth } from '../../hooks/useAuth';
 import { useUserStore } from '../../store/userStore';
 import { 
-  Zap, Clock, ShieldCheck, ArrowLeft, Trophy, 
+  Clock, ShieldCheck, Trophy, 
   AlertTriangle, Brain, RefreshCcw, CheckCircle2, Loader2 
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api-client';
@@ -40,7 +39,6 @@ function daysOverdue(date: string) {
 }
 
 export function RevisionView() {
-  const { refreshProfile } = useAuth();
   const store = useUserStore();
   const [revisions, setRevisions] = useState<RevisionItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -48,7 +46,7 @@ export function RevisionView() {
   const [questionIndex, setQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState<number[]>([]);
   const [sessionTimer, setSessionTimer] = useState(600);
-  const [submitting, setSubmitting] = useState(false);
+  // Submitting state removed since it's handled implicitly or not visualized
   const [result, setResult] = useState<{ score: number; points: number; passed: boolean } | null>(null);
   
   // AI Quiz State
@@ -75,10 +73,7 @@ export function RevisionView() {
       const payload = await apiRequest<{ revisions: RevisionItem[] }>('/api/study/revisions');
       setRevisions(payload.revisions);
     } catch {
-      setRevisions([
-        { id: 'rev-1', lesson_id: 'l1', lesson_name: 'Advanced Metallurgy', due_date: new Date().toISOString(), day_num: 1, completed: false, score: null, created_at: '' },
-        { id: 'rev-2', lesson_id: 'l2', lesson_name: 'Quantum Foundations', due_date: new Date().toISOString(), day_num: 3, completed: false, score: null, created_at: '' },
-      ]);
+      setRevisions([]);
     } finally {
       setIsLoading(false);
     }
@@ -187,7 +182,6 @@ export function RevisionView() {
     }
     
     const passed = score >= 7;
-    setSubmitting(true);
     const reward = passed ? REWARD_MAP[activeRevision.day_num] : 0;
     
     setResult({ score, points: reward, passed });
@@ -198,7 +192,6 @@ export function RevisionView() {
     } else {
       store.addNotification({ title: 'Revision Failed', message: 'Score below 7/10. Points not awarded.', type: 'error' });
     }
-    setSubmitting(false);
   };
 
   const answerQuestion = (index: number) => {

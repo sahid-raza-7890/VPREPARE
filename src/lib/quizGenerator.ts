@@ -208,3 +208,43 @@ Return ONLY the JSON object. No other text.`;
     throw new Error('AI failed to structure the content. Please try again.');
   }
 }
+
+/**
+ * AI Reading Assistant: Simplifies complex words or sentences while reading.
+ * Adapts explanation style to the user's education level.
+ */
+export async function simplifyTextWithAI(
+  selectedText: string,
+  level: string = 'Intermediate'
+): Promise<string> {
+  if (!apiKey) throw new Error('API Key missing');
+
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+
+  let style = 'Explain simply but technically for a collegiate audience.';
+  if (level.toLowerCase().includes('school')) {
+    style = 'Explain like I am 12 years old using simple analogies and very basic words.';
+  } else if (level.toLowerCase().includes('intermediate')) {
+    style = 'Explain in simple, clear language appropriate for a high school student.';
+  }
+
+  const prompt = `You are a helpful AI tutor for VPREPARE. 
+The student is reading a course and didn't understand this specific part:
+"${selectedText}"
+
+INSTRUCTION: 
+- ${style}
+- Keep the explanation under 60 words.
+- Focus on making it "click" for them.
+- Be encouraging.
+
+Return ONLY the explanation text.`;
+
+  try {
+    const result = await model.generateContent(prompt);
+    return result.response.text().trim();
+  } catch (err) {
+    console.error('AI Simplification error:', err);
+    return "I'm sorry, I couldn't process that explanation right now. Please try a different selection.";
+  }
+}

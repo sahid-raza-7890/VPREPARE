@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, BookOpen, Brain, CheckCircle2, ChevronRight, GraduationCap, Sparkles, Star, Trophy, Users } from 'lucide-react';
+import { Sparkles, Users, GraduationCap, ArrowRight, BookOpen, Brain, CheckCircle2, Trophy, ChevronRight } from 'lucide-react';
 import { DeepAurora } from '../../components/ui/DeepAurora';
+import { supabase } from '../../lib/supabase';
 import fullLogo from '../../assets/vprepare-full.jpg';
 
 interface LandingViewProps {
@@ -41,6 +42,34 @@ function useCountUp(target: number, duration = 2000) {
     return () => observer.disconnect();
   }, [target, duration]);
   return { count, ref };
+}
+
+// Global fetch for total users count
+function useTotalUsers(fallback = 0) {
+  const [total, setTotal] = useState(fallback);
+  useEffect(() => {
+    supabase.from('profiles').select('id', { count: 'exact', head: true })
+      .then(({ count }) => { if (count !== null) setTotal(count); });
+  }, []);
+  return total;
+}
+
+function useTotalCourses(fallback = 0) {
+  const [total, setTotal] = useState(fallback);
+  useEffect(() => {
+    supabase.from('courses').select('id', { count: 'exact', head: true })
+      .then(({ count }) => { if (count !== null) setTotal(count); });
+  }, []);
+  return total;
+}
+
+function useTotalQuestions(fallback = 0) {
+  const [total, setTotal] = useState(fallback);
+  useEffect(() => {
+    supabase.from('questions').select('id', { count: 'exact', head: true })
+      .then(({ count }) => { if (count !== null) setTotal(count); });
+  }, []);
+  return total;
 }
 
 const subjects = [
@@ -122,16 +151,14 @@ const features = [
   },
 ];
 
-const testimonials = [
-  { name: 'Priya Patel', role: 'Class 12, CBSE', quote: 'The quizzes after each chapter actually make me remember things. I stopped just reading and started learning.', avatar: '👩‍🎓' },
-  { name: 'Arjun Mehta', role: 'B.Tech CSE, 2nd Year', quote: 'Daily challenges and the streak system keep me consistent. Haven\'t missed a day in 3 months.', avatar: '👨‍💻' },
-  { name: 'Sneha Reddy', role: 'Intermediate, BiPC', quote: 'The revision reminders are perfect for Biology. I always used to forget diagrams, now I actually retain them.', avatar: '👩‍🔬' },
-];
 
 export function LandingView({ onGetStarted }: LandingViewProps) {
-  const students = useCountUp(12400);
-  const chapters = useCountUp(850);
-  const quizzes = useCountUp(5200);
+  const dbUserCount = useTotalUsers(0);
+  const dbCourseCount = useTotalCourses(0);
+  const dbQuestionCount = useTotalQuestions(0);
+  const students = useCountUp(dbUserCount);
+  const courses = useCountUp(dbCourseCount);
+  const questions = useCountUp(dbQuestionCount);
 
   return (
     <div className="bg-[#050505] text-white overflow-x-hidden">
@@ -174,7 +201,8 @@ export function LandingView({ onGetStarted }: LandingViewProps) {
             className="text-gray-400 text-base sm:text-lg md:text-xl max-w-2xl mb-8 sm:mb-12 leading-relaxed px-2"
           >
             VPREPARE helps you learn your school and college syllabus with chapter-wise notes,
-            quizzes, smart revision, and daily practice — all in one place.
+            quizzes, smart revision, and daily practice — all in one place.{' '}
+            <span className="text-brand font-bold">Earn real money</span> as you learn and top the leaderboard.
           </motion.p>
 
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="flex flex-col sm:flex-row gap-3 sm:gap-4 w-full sm:w-auto px-4 sm:px-0">
@@ -215,13 +243,13 @@ export function LandingView({ onGetStarted }: LandingViewProps) {
             className="mt-8 sm:mt-12 flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-gray-600"
           >
             <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold">
-              <Star className="w-3 h-3 sm:w-4 sm:h-4 text-amber-500 fill-amber-500" />
-              <span>4.8/5 rating</span>
+              <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 text-amber-500" />
+              <span>100% Free</span>
             </div>
             <div className="w-px h-4 bg-white/10" />
             <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold">
               <Users className="w-3 h-3 sm:w-4 sm:h-4 text-brand" />
-              <span>12,000+ students</span>
+              <span>{dbUserCount}+ students</span>
             </div>
             <div className="w-px h-4 bg-white/10" />
             <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold">
@@ -238,13 +266,13 @@ export function LandingView({ onGetStarted }: LandingViewProps) {
               <p className="text-2xl sm:text-4xl md:text-5xl font-black text-white">{students.count.toLocaleString()}+</p>
               <p className="text-[9px] sm:text-xs font-bold text-gray-500 mt-1 sm:mt-2">Students learning</p>
             </div>
-            <div ref={chapters.ref} className="text-center">
-              <p className="text-2xl sm:text-4xl md:text-5xl font-black text-brand">{chapters.count}+</p>
-              <p className="text-[9px] sm:text-xs font-bold text-gray-500 mt-1 sm:mt-2">Chapters covered</p>
+            <div ref={courses.ref} className="text-center">
+              <p className="text-2xl sm:text-4xl md:text-5xl font-black text-brand">{courses.count}+</p>
+              <p className="text-[9px] sm:text-xs font-bold text-gray-500 mt-1 sm:mt-2">Courses available</p>
             </div>
-            <div ref={quizzes.ref} className="text-center">
-              <p className="text-2xl sm:text-4xl md:text-5xl font-black text-emerald-400">{quizzes.count.toLocaleString()}+</p>
-              <p className="text-[9px] sm:text-xs font-bold text-gray-500 mt-1 sm:mt-2">Quizzes taken today</p>
+            <div ref={questions.ref} className="text-center">
+              <p className="text-2xl sm:text-4xl md:text-5xl font-black text-emerald-400">{questions.count.toLocaleString()}+</p>
+              <p className="text-[9px] sm:text-xs font-bold text-gray-500 mt-1 sm:mt-2">Quiz questions</p>
             </div>
           </div>
         </section>
@@ -309,29 +337,23 @@ export function LandingView({ onGetStarted }: LandingViewProps) {
           </div>
         </section>
 
-        {/* ═══ TESTIMONIALS ═══ */}
+        {/* ═══ WHY VPREPARE ═══ */}
         <section className="py-16 sm:py-32 px-4 sm:px-6 border-t border-white/5">
           <div className="max-w-6xl mx-auto">
             <div className="text-center mb-12 sm:mb-16">
-              <p className="text-[10px] sm:text-xs font-black text-amber-400 uppercase tracking-widest mb-3">Student reviews</p>
-              <h2 className="text-2xl sm:text-4xl md:text-5xl font-black font-jakarta tracking-tight">Hear from our students</h2>
+              <p className="text-[10px] sm:text-xs font-black text-amber-400 uppercase tracking-widest mb-3">Why VPREPARE</p>
+              <h2 className="text-2xl sm:text-4xl md:text-5xl font-black font-jakarta tracking-tight">Built different from day one</h2>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
-              {testimonials.map((t, i) => (
+              {[
+                { icon: '🧠', title: 'AI-Powered Quizzes', desc: 'Our AI generates unique questions from your course content — no memorizing answer keys.' },
+                { icon: '🔥', title: 'Streak & Rewards', desc: 'Earn V-Coins for every quiz, revision, and challenge. Stay consistent, get rewarded.' },
+                { icon: '📊', title: 'Spaced Repetition', desc: 'Automatic revision scheduling on Day 1, 3, and 7 so you actually retain what you study.' },
+              ].map((item, i) => (
                 <motion.div key={i} whileHover={{ y: -5 }} className="rounded-[2rem] border border-white/10 bg-white/[0.03] backdrop-blur-sm p-6 sm:p-8">
-                  <div className="flex items-center gap-1 mb-4">
-                    {[...Array(5)].map((_, s) => (
-                      <Star key={s} className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                    ))}
-                  </div>
-                  <p className="text-sm sm:text-base text-gray-300 leading-relaxed mb-6 italic">"{t.quote}"</p>
-                  <div className="flex items-center gap-3">
-                    <span className="text-2xl">{t.avatar}</span>
-                    <div>
-                      <p className="text-sm font-black text-white">{t.name}</p>
-                      <p className="text-[10px] sm:text-xs font-bold text-gray-500">{t.role}</p>
-                    </div>
-                  </div>
+                  <span className="text-4xl block mb-4">{item.icon}</span>
+                  <h4 className="text-base sm:text-lg font-black text-white mb-2">{item.title}</h4>
+                  <p className="text-xs sm:text-sm text-gray-500 leading-relaxed">{item.desc}</p>
                 </motion.div>
               ))}
             </div>
@@ -347,7 +369,7 @@ export function LandingView({ onGetStarted }: LandingViewProps) {
               Ready to study better?
             </h2>
             <p className="text-gray-400 text-sm sm:text-base mb-8 sm:mb-10 max-w-md mx-auto">
-              Join thousands of students who are actually understanding their subjects, not just reading them.
+              Join students who are actually understanding their subjects, not just reading them.
             </p>
             <button onClick={onGetStarted} className="h-14 sm:h-16 px-8 sm:px-12 bg-brand text-white font-black text-sm sm:text-base rounded-2xl hover:scale-105 active:scale-95 transition-all shadow-[0_8px_32px_rgba(var(--brand-rgb),0.4)] min-h-[44px] flex items-center justify-center gap-2 mx-auto">
               Create Free Account <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />

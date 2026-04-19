@@ -7,12 +7,13 @@ import {
   type Subject,
 } from '../../lib/courseCatalog';
 import { useUserStore } from '../../store/userStore';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../hooks/useAuth';
 import { CoursesCatalog } from './CoursesCatalog';
 import { CollegeBranchList } from './college/CollegeBranchList';
 import { CollegeDegreeList } from './college/CollegeDegreeList';
 import { CollegeSubjectList } from './college/CollegeSubjectList';
 import { SyllabusDrilldown as CollegeSyllabusDrilldown } from './college/SyllabusDrilldown';
-import { InterGroupList } from './intermediate/InterGroupList';
 import { InterOnboarding } from './intermediate/InterOnboarding';
 import { InterSubjectList } from './intermediate/InterSubjectList';
 import { SchoolClassList } from './school/SchoolClassList';
@@ -40,6 +41,10 @@ export const CoursesView: React.FC = () => {
   const [questionTimer, setQuestionTimer] = useState(45);
   const [qIdx, setQIdx] = useState(0);
   const [tabWarnings, setTabWarnings] = useState(0);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [earningData, setEarningData] = useState({ readingPts: 0, verifiedMinutes: 0, qualityScore: 0 });
+
+  const { user } = useAuth();
 
   const {
     completedModules,
@@ -111,9 +116,27 @@ export const CoursesView: React.FC = () => {
     ];
   }, [selectedBranch, selectedClass, selectedDegree, selectedGroup, selectedSubject, subjectDomainLabel]);
 
-  const startSubject = () => {
+  const startSubject = async () => {
     if (!selectedSubject) return;
     enrollInCourse(selectedSubject.id);
+
+    // Create a study session in Supabase
+    let newSessionId: string | null = null;
+    if (user?.id) {
+      try {
+        const { data } = await supabase.from('study_sessions').insert({
+          user_id: user.id,
+          course_id: selectedSubject.id,
+          start_time: new Date().toISOString(),
+        }).select('id').single();
+        if (data?.id) newSessionId = data.id;
+      } catch (e) {
+        console.error('Failed to create study session:', e);
+      }
+    }
+    setSessionId(newSessionId);
+    setEarningData({ readingPts: 0, verifiedMinutes: 0, qualityScore: 0 });
+
     setAdCountdown(6);
     setView('pre-ad');
   };
@@ -174,7 +197,7 @@ export const CoursesView: React.FC = () => {
         <InterOnboarding
           onGoCatalog={() => setView('catalog')}
           onGoIntermediate={() => setView('inter-groups')}
-          onComplete={(year, boardId, streamId) => {
+          onComplete={(year, _boardId, streamId) => {
             setSelectedYear(year);
             setSelectedGroup(streamId);
             setView('inter-subjects');
@@ -260,6 +283,8 @@ export const CoursesView: React.FC = () => {
           domainLabel={subjectDomainLabel}
           topicTimer={topicTimer}
           setTopicTimer={setTopicTimer}
+          sessionId={sessionId}
+          onEarningUpdate={setEarningData}
           onExit={() => setView('syllabus')}
           onFinish={() => setView('quiz')}
         />
@@ -279,6 +304,8 @@ export const CoursesView: React.FC = () => {
           setQuizSubmitted={setQuizSubmitted}
           tabWarnings={tabWarnings}
           setTabWarnings={setTabWarnings}
+          sessionId={sessionId}
+          earningData={earningData}
           onDeductPoints={deductPoints}
           onMarkComplete={markCurrentSubjectComplete}
           onContinue={() => {

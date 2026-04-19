@@ -63,10 +63,10 @@ export const ArenaView: React.FC = () => {
           {/* Stats Cards */}
           <div className="mt-8 grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
-              { label: 'Duels Won', value: '12', icon: '⚔️' },
-              { label: 'Win Rate', value: '67%', icon: '📊' },
-              { label: 'Tournaments', value: '3', icon: '🏆' },
-              { label: 'Total Earned', value: '2,450', icon: '💰' },
+              { label: 'Duels Won', value: '0', icon: '⚔️' },
+              { label: 'Win Rate', value: '0%', icon: '📊' },
+              { label: 'Tournaments', value: '0', icon: '🏆' },
+              { label: 'Total Earned', value: '0', icon: '💰' },
             ].map(stat => (
               <div key={stat.label} className="bg-[rgb(var(--bg-card))] border border-white/10 rounded-2xl px-4 py-3.5 flex items-center gap-3 hover:-translate-y-1 hover:border-white/20 transition-all duration-300">
                 <span className="text-lg">{stat.icon}</span>

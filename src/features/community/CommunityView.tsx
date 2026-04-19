@@ -1,75 +1,90 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
-import { COMMUNITY_CHANNELS, VOICE_CHANNELS, ONLINE_MEMBERS, INITIAL_CHANNEL_CHATS } from '../../lib/constants';
+import { COMMUNITY_CHANNELS, VOICE_CHANNELS } from '../../lib/constants';
+import { useAuth } from '../../hooks/useAuth';
 
 const ALL_CHANNELS = ['global-chat', ...COMMUNITY_CHANNELS];
 
-const GLOBAL_CHAT_MESSAGES = [
-  { id: 100, user_name: 'System Bot', role: 'Admin', time: 'Now', content: '🌍 <strong>Welcome to Global Chat!</strong> This is a public channel — chat with learners from around the world.', is_bot: true, is_image: false, has_reactions: false },
-  { id: 101, user_name: 'Alex Chen', role: 'Grandmaster', time: '11:42 AM', content: 'Just hit a 45-day streak! Who else is on a long streak? 🔥', is_bot: false, is_image: false, has_reactions: true },
-  { id: 102, user_name: 'Priya Patel', role: 'Platinum', time: '11:38 AM', content: 'The new Daily Challenge on JavaScript references was tricky! Got it on first try though 💪', is_bot: false, is_image: false, has_reactions: false },
-  { id: 103, user_name: 'David Kim', role: 'Master', time: '11:30 AM', content: 'Anyone want to do a 1v1 Arena duel? I need practice on Data Structures', is_bot: false, is_image: false, has_reactions: false },
-];
-
 export const CommunityView: React.FC = () => {
+  const { user } = useAuth();
   const [activeChannel, setActiveChannel] = useState('global-chat');
   const [chatInput, setChatInput] = useState('');
   const [activeVoiceRoom, setActiveVoiceRoom] = useState<string | null>(null);
-  const [currentChannelMessages, setCurrentChannelMessages] = useState<any[]>(GLOBAL_CHAT_MESSAGES);
   const [sidebarTab, setSidebarTab] = useState<'online' | 'friends'>('online');
-  const [friends, setFriends] = useState<number[]>([2, 5]); // Sneha K. and Priya Patel are friends by default
+  const [dbUsers, setDbUsers] = useState<any[]>([]);
+  const [friends, setFriends] = useState<string[]>([]);
+  const [currentChannelMessages, setCurrentChannelMessages] = useState<any[]>([]);
 
   useEffect(() => {
-    if (activeChannel === 'global-chat') {
-      setCurrentChannelMessages(GLOBAL_CHAT_MESSAGES);
-      return;
+    async function loadMembers() {
+      const { data } = await supabase.from('profiles').select('*');
+      if (data) setDbUsers(data);
     }
-    
-    let subscription: any;
-    const fetchMessages = async () => {
-      try {
-        const { data } = await supabase
-          .from('community_messages')
-          .select('*')
-          .eq('channel', activeChannel)
-          .order('created_at', { ascending: false })
-          .limit(50);
-        if (data && data.length > 0) {
-          setCurrentChannelMessages(data);
-        } else {
-          setCurrentChannelMessages(INITIAL_CHANNEL_CHATS[activeChannel] || []);
-        }
-      } catch {
-        setCurrentChannelMessages(INITIAL_CHANNEL_CHATS[activeChannel] || []);
+    void loadMembers();
+  }, []);
+
+  useEffect(() => {
+    async function loadMessages() {
+      const { data } = await supabase
+        .from('community_messages')
+        .select('*, profiles!user_id(display_name, tier)')
+        .eq('channel', activeChannel)
+        .order('created_at', { ascending: true });
+
+      if (data) {
+        setCurrentChannelMessages(data.map(m => ({
+          id: m.id,
+          user_name: (m.profiles as any)?.display_name || 'User',
+          role: (m.profiles as any)?.tier || 'Learner',
+          time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          content: m.content,
+          is_bot: false,
+          is_image: m.is_image || false,
+          has_reactions: false,
+        })));
+      } else {
+        setCurrentChannelMessages([]);
       }
-    };
+    }
+    void loadMessages();
+
+    const subscription = supabase
+      .channel(`room:${activeChannel}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'community_messages', filter: `channel=eq.${activeChannel}` }, (payload) => {
+        setCurrentChannelMessages((prev) => [...prev, { ...payload.new, user_name: 'New User', role: 'Learner', time: 'Just now' }]);
+      })
+      .subscribe();
     
-    fetchMessages();
-    
-    try {
-      subscription = supabase
-        .channel(`room:${activeChannel}`)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'community_messages', filter: `channel=eq.${activeChannel}` }, (payload) => {
-          setCurrentChannelMessages((prev) => [payload.new, ...prev]);
-        })
-        .subscribe();
-    } catch { }
-    
-    return () => { if (subscription) supabase.removeChannel(subscription); };
+    return () => { supabase.removeChannel(subscription); };
   }, [activeChannel]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chatInput.trim()) return;
-    const newMessage = { id: Date.now(), channel: activeChannel, user_name: 'Ravi Student (You)', role: 'Pro Tier', content: chatInput, is_bot: false, is_image: false, has_reactions: false, time: 'Just now' };
-    setCurrentChannelMessages(prev => [newMessage, ...prev]);
+    if (!chatInput.trim() || !user) return;
+    
+    const content = chatInput;
     setChatInput('');
-    if (activeChannel !== 'global-chat') {
-      try { await supabase.from('community_messages').insert([newMessage]); } catch { }
-    }
+    
+    const tempId = Date.now();
+    setCurrentChannelMessages(prev => [...prev, {
+      id: tempId,
+      user_name: 'You',
+      role: 'Pro Tier',
+      content,
+      is_bot: false,
+      is_image: false,
+      has_reactions: false,
+      time: 'Just now'
+    }]);
+
+    await supabase.from('community_messages').insert({
+      channel: activeChannel,
+      user_id: user.id,
+      content
+    });
   };
 
-  const toggleFriend = (id: number) => {
+  const toggleFriend = (id: string) => {
     setFriends(prev => prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]);
   };
 
@@ -124,13 +139,13 @@ export const CommunityView: React.FC = () => {
           <div className="pb-2"></div>
           {currentChannelMessages.map(msg => (
             <div key={msg.id} className="flex gap-3 md:gap-4 group animate-[slide-up-fade_0.2s_ease-out]">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold shrink-0 shadow-lg ${msg.is_bot ? 'bg-brand/20 text-brand border border-brand/30' : msg.user_name.includes('(You)') ? 'bg-gradient-to-br from-brand to-[#6366F1] text-white' : msg.role === 'Gold' ? 'bg-gradient-to-br from-yellow-300 to-yellow-600 text-yellow-900' : msg.role === 'Grandmaster' ? 'bg-gradient-to-br from-red-500 to-orange-500 text-white' : msg.role === 'Master' ? 'bg-gradient-to-br from-purple-500 to-indigo-500 text-white' : msg.role === 'Platinum' ? 'bg-gradient-to-br from-cyan-400 to-teal-500 text-white' : 'bg-white/10 text-gray-300'}`}>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold shrink-0 shadow-lg ${msg.is_bot ? 'bg-brand/20 text-brand border border-brand/30' : msg.user_name.includes('(You)') ? 'bg-gradient-to-br from-brand to-[#6366F1] text-white' : 'bg-white/10 text-gray-300'}`}>
                 {msg.is_bot ? '🤖' : msg.user_name.charAt(0)}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-baseline gap-2 mb-1 flex-wrap">
                   <span className={`text-sm font-bold ${msg.is_bot ? 'text-brand' : 'text-white'}`}>{msg.user_name}</span>
-                  <span className={`text-[9px] font-black border px-2 py-0.5 rounded uppercase tracking-widest ${msg.is_bot ? 'bg-brand/10 text-brand border-brand/20' : msg.user_name.includes('(You)') ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' : msg.role === 'Grandmaster' ? 'bg-red-500/10 text-red-400 border-red-500/20' : msg.role === 'Master' ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-white/5 text-gray-400 border-white/10'}`}>{msg.role}</span>
+                  <span className={`text-[9px] font-black border px-2 py-0.5 rounded uppercase tracking-widest ${msg.is_bot ? 'bg-brand/10 text-brand border-brand/20' : msg.user_name.includes('(You)') ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' : 'bg-white/5 text-gray-400 border-white/10'}`}>{msg.role}</span>
                   <span className="text-[10px] text-gray-500">{msg.time || new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                 </div>
                 <p className={`text-sm leading-relaxed mb-3 break-words ${msg.user_name.includes('(You)') ? 'text-white' : 'text-gray-300'}`}>
@@ -138,7 +153,6 @@ export const CommunityView: React.FC = () => {
                 </p>
                 {msg.is_image && (
                   <div className="relative w-full max-w-[260px] h-32 rounded-xl bg-gradient-to-br from-green-900/30 to-emerald-900/30 border border-green-500/20 flex flex-col items-center justify-center overflow-hidden mb-2">
-                    <div className="absolute inset-0 bg-[linear-gradient(45deg,transparent_25%,rgba(255,255,255,0.05)_50%,transparent_75%)] bg-[length:250%_250%] animate-[shimmer_2s_infinite]"></div>
                     <span className="text-3xl mb-1">🏦</span>
                     <span className="text-green-400 font-black text-sm">UPI Payment Received</span>
                     <span className="text-white font-bold text-lg mt-1">₹850.00</span>
@@ -147,7 +161,6 @@ export const CommunityView: React.FC = () => {
                 {msg.has_reactions && (
                   <div className="flex gap-2">
                     <button className="bg-white/5 hover:bg-white/10 border border-white/10 px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 transition-colors">🔥 <span className="text-gray-400">12</span></button>
-                    <button className="bg-white/5 hover:bg-white/10 border border-white/10 px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 transition-colors">💯 <span className="text-gray-400">4</span></button>
                   </div>
                 )}
               </div>
@@ -166,55 +179,55 @@ export const CommunityView: React.FC = () => {
       
       {/* Members Sidebar with Friends Tab */}
       <div className="w-64 bg-[rgb(var(--bg-main))] border-l border-white/5 hidden xl:flex flex-col shrink-0">
-        {/* Tab switcher */}
         <div className="p-3 border-b border-white/5 shrink-0 flex gap-1">
-          <button onClick={() => setSidebarTab('online')} className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${sidebarTab === 'online' ? 'bg-brand/10 text-brand' : 'text-gray-500 hover:text-white'}`}>Online ({ONLINE_MEMBERS.length})</button>
+          <button onClick={() => setSidebarTab('online')} className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${sidebarTab === 'online' ? 'bg-brand/10 text-brand' : 'text-gray-500 hover:text-white'}`}>Learners ({dbUsers.length})</button>
           <button onClick={() => setSidebarTab('friends')} className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${sidebarTab === 'friends' ? 'bg-brand/10 text-brand' : 'text-gray-500 hover:text-white'}`}>Friends ({friends.length})</button>
         </div>
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-hide">
-          {sidebarTab === 'online' && ONLINE_MEMBERS.map(member => (
-            <div key={member.id} className="flex items-center gap-3 group">
+
+        <div className="flex-1 overflow-y-auto mt-4 space-y-4 p-4">
+          {sidebarTab === 'online' && dbUsers.map(member => (
+            <div key={member.id} className="flex items-center group cursor-pointer">
               <div className="relative">
-                <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-sm font-bold text-white group-hover:bg-white/20 transition-colors">{member.name.charAt(0)}</div>
-                <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#020202] ${member.status === 'online' ? 'bg-[#22c55e]' : 'bg-yellow-500'}`}></div>
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs text-white bg-blue-500/20 border border-blue-500/20`}>{member.display_name?.charAt(0).toUpperCase() || '?'}</div>
+                <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#22c55e] border-2 border-[#0A0A0A] rounded-full"></div>
               </div>
-              <div className="flex-1 overflow-hidden">
-                <p className={`text-sm font-bold truncate ${member.color}`}>{member.name}</p>
-                <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest truncate">{member.role}</p>
+              <div className="ml-3 flex-1 min-w-0">
+                <div className="font-bold text-white text-xs truncate">{member.display_name}</div>
+                <div className="text-[10px] text-brand/80 font-black tracking-widest uppercase truncate">{member.tier || 'New'} Learner</div>
               </div>
-              <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex gap-1 ml-2 opacity-0 group-hover:opacity-100 transition-opacity">
                 <button onClick={() => toggleFriend(member.id)} title={friends.includes(member.id) ? 'Remove Friend' : 'Add Friend'} className={`w-6 h-6 rounded flex items-center justify-center text-[10px] transition-all ${friends.includes(member.id) ? 'bg-[#22c55e]/20 text-[#22c55e]' : 'bg-white/5 text-gray-500 hover:text-white'}`}>
                   {friends.includes(member.id) ? '✓' : '+'}
                 </button>
               </div>
             </div>
           ))}
+
           {sidebarTab === 'friends' && (
-            <>
+            <div className="space-y-4">
               {friends.length === 0 ? (
-                <div className="text-center py-8">
-                  <span className="text-2xl block mb-3 opacity-50">👥</span>
-                  <p className="text-xs text-gray-500 font-bold">No friends yet. Add friends from the Online tab!</p>
+                <div className="text-center py-6">
+                  <div className="text-2xl mb-2 opacity-50">🤝</div>
+                  <p className="text-xs text-gray-500 font-bold">No friends yet. Add friends from the Learners tab!</p>
                 </div>
               ) : (
-                ONLINE_MEMBERS.filter(m => friends.includes(m.id)).map(member => (
+                dbUsers.filter(m => friends.includes(m.id)).map(member => (
                   <div key={member.id} className="flex items-center gap-3 group bg-[rgb(var(--bg-card))] border border-white/5 rounded-xl p-3">
                     <div className="relative">
-                      <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-sm font-bold text-white">{member.name.charAt(0)}</div>
-                      <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[rgb(var(--bg-card))] ${member.status === 'online' ? 'bg-[#22c55e]' : 'bg-yellow-500'}`}></div>
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs text-white bg-blue-500/20 border border-blue-500/20`}>{member.display_name?.charAt(0).toUpperCase() || '?'}</div>
+                      <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-[#22c55e] border-2 border-[#0A0A0A] rounded-full"></div>
                     </div>
-                    <div className="flex-1 overflow-hidden">
-                      <p className={`text-sm font-bold truncate ${member.color}`}>{member.name}</p>
-                      <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest truncate">{member.role}</p>
+                    <div className="ml-3 flex-1 min-w-0">
+                      <div className="font-bold text-white text-xs truncate">{member.display_name}</div>
+                      <div className="text-[10px] text-brand/80 font-black tracking-widest uppercase truncate">{member.tier || 'New'} Learner</div>
                     </div>
                     <div className="flex gap-1">
-                      <button title="Challenge to Arena Duel" className="w-7 h-7 rounded-lg bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center text-[11px] hover:bg-orange-500/20 transition-all">⚔️</button>
                       <button onClick={() => toggleFriend(member.id)} title="Remove Friend" className="w-7 h-7 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center text-[10px] hover:bg-red-500/20 transition-all">✗</button>
                     </div>
                   </div>
                 ))
               )}
-            </>
+            </div>
           )}
         </div>
       </div>

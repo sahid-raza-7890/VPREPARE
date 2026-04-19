@@ -164,6 +164,7 @@ interface UserState {
   updateProfile: (updates: Partial<UserProfile>) => void;
   updateSettings: (updates: Partial<UserSettings>) => void;
   setIntermediatePrefs: (board: string, stream: string, year: 1 | 2) => void;
+  hydrateFromBackend: (extProfile: Record<string, any>, appSettings: Record<string, any>) => void;
 
   // 🔔 Notifications Actions
   addNotification: (notification: Omit<NotificationItem, 'id' | 'read' | 'timestamp'>) => void;
@@ -203,27 +204,19 @@ export const useUserStore = create<UserState>()(
       activeLearningPath: 'PHASE 1: Java Foundation',
 
       // 📊 User Stats
-      currentPoints: 1450,
+      currentPoints: 0,
       pointValueINR: 0.1, // 10 PTS = ₹1.00 INR
-      streakDays: 14,
-      streakFreezes: 2,
-      globalRank: 142,
+      streakDays: 0,
+      streakFreezes: 0,
+      globalRank: 0,
       laiScores: { engagement: 0, quiz: 0, consistency: 0, retention: 0 },
-      weeklyData: [
-        { day: 'Mon', pts: 40, label: 'Mon' }, { day: 'Tue', pts: 65, label: 'Tue' },
-        { day: 'Wed', pts: 30, label: 'Wed' }, { day: 'Thu', pts: 70, label: 'Thu' },
-        { day: 'Fri', pts: 100, label: 'Fri' }, { day: 'Sat', pts: 0, label: 'Sat' },
-        { day: 'Sun', pts: 0, label: 'Sun' }
-      ],
+      weeklyData: [],
       questStates: { quiz: true, module: false },
       
       // 🎓 Learning Data
       completedModules: [],
-      enrolledCourses: [101, 201], // Default enrolled for demo visualization
-      revisionQueue: [
-        { id: 'rev-1', title: 'Quadratic Equations', subject: 'Mathematics', phase: 3, dueDate: 'Today', status: 'overdue', reward: 150, easeFactor: 2.5, interval: 3, repetitions: 2, nextReview: new Date(Date.now() - 86400000).toISOString() },
-        { id: 'rev-2', title: 'Chemical Bonding', subject: 'Chemistry', phase: 1, dueDate: 'Tomorrow', status: 'upcoming', reward: 100, easeFactor: 2.5, interval: 1, repetitions: 0, nextReview: new Date(Date.now() + 86400000).toISOString() }
-      ],
+      enrolledCourses: [],
+      revisionQueue: [],
 
       // Theme & UI
       accentColor: 'purple',
@@ -232,32 +225,32 @@ export const useUserStore = create<UserState>()(
 
       // Profile & Settings
       profile: {
-        displayName: 'Aarav Sharma',
-        username: '@aarav_codes',
-        bio: 'Learning React & CS fundamentals.',
+        displayName: '',
+        username: '',
+        bio: '',
         avatarUrl: '',
         coverUrl: '',
         dob: '',
-        gender: 'Prefer not to say',
+        gender: '',
         location: '',
-        educationLevel: 'Undergraduate',
-        fieldOfStudy: 'Computer Science',
-        institution: 'ABC University',
-        professionalTitle: 'Software Engineering Trainee',
-        industry: 'Technology',
+        educationLevel: '',
+        fieldOfStudy: '',
+        institution: '',
+        professionalTitle: '',
+        industry: '',
         portfolioUrl: '',
         linkedinUrl: '',
         websiteUrl: '',
-        skillLevel: 'Intermediate',
-        skillsHave: ['HTML', 'CSS', 'JavaScript'],
-        skillsWant: ['React', 'TypeScript', 'Node.js'],
-        learningGoals: ['Career Growth'],
+        skillLevel: 'Beginner',
+        skillsHave: [],
+        skillsWant: [],
+        learningGoals: [],
         educationBoard: '',
         intermediateStream: '',
         intermediateYear: 1 as const,
       },
       settings: {
-        email: 'aarav@example.com',
+        email: '',
         phone: '',
         twoFactorAuth: false,
         connectedGoogle: false,
@@ -280,16 +273,7 @@ export const useUserStore = create<UserState>()(
       },
 
       // Notifications
-      notifications: [
-        {
-          id: 'welcome_1',
-          title: 'Welcome back!',
-          message: 'Don\'t forget to complete your daily revision.',
-          type: 'info',
-          read: false,
-          timestamp: new Date().toISOString()
-        }
-      ],
+      notifications: [],
 
       // Auth
       isAuthenticated: false,
@@ -328,6 +312,50 @@ export const useUserStore = create<UserState>()(
       setIntermediatePrefs: (board, stream, year) => set((state) => ({
         profile: { ...state.profile, educationBoard: board, intermediateStream: stream, intermediateYear: year }
       })),
+      hydrateFromBackend: (extProfile, appSettings) => set((state) => {
+        // Merge backend extended_profile into local profile
+        const mergedProfile = { ...state.profile };
+        if (extProfile && typeof extProfile === 'object') {
+          const ep = extProfile as Record<string, any>;
+          if (ep.username) mergedProfile.username = ep.username;
+          if (ep.bio) mergedProfile.bio = ep.bio;
+          if (ep.dob) mergedProfile.dob = ep.dob;
+          if (ep.gender) mergedProfile.gender = ep.gender;
+          if (ep.location) mergedProfile.location = ep.location;
+          if (ep.educationLevel) mergedProfile.educationLevel = ep.educationLevel;
+          if (ep.fieldOfStudy) mergedProfile.fieldOfStudy = ep.fieldOfStudy;
+          if (ep.institution) mergedProfile.institution = ep.institution;
+          if (ep.professionalTitle) mergedProfile.professionalTitle = ep.professionalTitle;
+          if (ep.industry) mergedProfile.industry = ep.industry;
+          if (ep.portfolioUrl) mergedProfile.portfolioUrl = ep.portfolioUrl;
+          if (ep.linkedinUrl) mergedProfile.linkedinUrl = ep.linkedinUrl;
+          if (ep.websiteUrl) mergedProfile.websiteUrl = ep.websiteUrl;
+          if (ep.skillLevel) mergedProfile.skillLevel = ep.skillLevel;
+          if (Array.isArray(ep.skillsHave)) mergedProfile.skillsHave = ep.skillsHave;
+          if (Array.isArray(ep.skillsWant)) mergedProfile.skillsWant = ep.skillsWant;
+          if (Array.isArray(ep.learningGoals)) mergedProfile.learningGoals = ep.learningGoals;
+        }
+
+        // Merge backend app_settings into local settings
+        const mergedSettings = { ...state.settings };
+        if (appSettings && typeof appSettings === 'object') {
+          const as2 = appSettings as Record<string, any>;
+          for (const key of Object.keys(as2)) {
+            if (key in mergedSettings) {
+              (mergedSettings as any)[key] = as2[key];
+            }
+          }
+        }
+
+        // Also hydrate accentColor if stored
+        const newAccent = (appSettings as any)?.accentColor;
+
+        return {
+          profile: mergedProfile,
+          settings: mergedSettings,
+          ...(newAccent ? { accentColor: newAccent } : {}),
+        };
+      }),
 
       // 🔔 Notifications Actions
       addNotification: (notification) => set((state) => {
@@ -475,6 +503,7 @@ export const useUserStore = create<UserState>()(
     }),
     {
       name: 'vprepare-user-store',
+      version: 1,
       partialize: (state) => ({
         currentPoints: state.currentPoints,
         streakDays: state.streakDays,

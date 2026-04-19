@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDashboardData } from '../../hooks/useDashboardData';
 import { useWalletData } from '../../hooks/useWalletData';
+import { useEarningStats } from '../../hooks/useEarningStats';
 import { useUserStore, calculateOverallLai } from '../../store/userStore';
 
 interface DashboardViewProps {
@@ -26,6 +27,13 @@ export function DashboardView({ setActiveTab, setShowCalendarModal }: DashboardV
   const { profile, user } = useAuth();
   const { wallet, error: walletError } = useWalletData();
   const { weeklyPoints, isLoading, error } = useDashboardData();
+  const { 
+    totalVerifiedMinutes, 
+    totalInr, 
+    avgQualityScore, 
+    bestSessionPts, 
+    isLoading: earningsLoading 
+  } = useEarningStats();
   const { laiScores, currentPoints } = useUserStore();
   
   const overallLai = useMemo(() => calculateOverallLai(laiScores), [laiScores]);
@@ -39,7 +47,7 @@ export function DashboardView({ setActiveTab, setShowCalendarModal }: DashboardV
     { label: 'Retention', key: 'retention', value: laiScores.retention, icon: '🧠', weight: '20%' },
   ];
 
-  if (isLoading) {
+  if (isLoading || earningsLoading) {
     return (
       <div className="flex items-center justify-center py-40">
         <div className="text-center">
@@ -57,7 +65,14 @@ export function DashboardView({ setActiveTab, setShowCalendarModal }: DashboardV
         <div>
           <p className="text-[10px] sm:text-xs font-black uppercase tracking-[0.25em] text-emerald-300">Live Dashboard</p>
           <h2 className="mt-2 text-2xl sm:text-3xl lg:text-4xl font-black text-white leading-tight">
-            Welcome back{user?.email ? `, ${user.email.split('@')[0]}` : ''}
+            Welcome back{(() => {
+              const name =
+                profile?.display_name ||
+                user?.user_metadata?.name ||
+                user?.user_metadata?.full_name ||
+                (user?.email ? user.email.split('@')[0] : null);
+              return name ? `, ${name}` : '';
+            })()}
           </h2>
           <p className="mt-1 text-xs sm:text-sm text-gray-500 max-w-lg">
             Your learning metrics, streaks, and rewards at a glance.
@@ -71,13 +86,17 @@ export function DashboardView({ setActiveTab, setShowCalendarModal }: DashboardV
         </button>
       </div>
 
-      {error && <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>}
-      {walletError && <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{walletError}</div>}
+      {error && !error.includes('schema cache') && (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>
+      )}
+      {walletError && !walletError.includes('schema cache') && !walletError.includes('Failed to fetch') && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{walletError}</div>
+      )}
 
-      {/* TOP STATS — 3 Cards (Removed Realtime Pulse) */}
-      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
-        {/* STREAK CARD */}
-        <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.03] backdrop-blur-sm p-5 sm:p-6">
+      {/* TOP STATS — Responsive Grid without gaps */}
+      <div className="grid gap-4 sm:gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-4">
+        {/* STREAK CARD (1 Col) */}
+        <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.03] backdrop-blur-sm p-5 sm:p-6 lg:col-span-1">
           <p className="text-[10px] sm:text-xs font-black uppercase tracking-[0.22em] text-gray-500">Current Streak</p>
           <p className="mt-3 sm:mt-4 text-3xl sm:text-4xl font-black text-white">
             {profile?.streak ?? profile?.streak_days ?? 0}
@@ -98,8 +117,8 @@ export function DashboardView({ setActiveTab, setShowCalendarModal }: DashboardV
           </div>
         </div>
 
-        {/* UPGRADED LAI CARD */}
-        <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.03] backdrop-blur-sm p-5 sm:p-6 sm:col-span-2 xl:col-span-1">
+        {/* UPGRADED LAI CARD (2 Cols on large) */}
+        <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.03] backdrop-blur-sm p-5 sm:p-6 md:col-span-2 lg:col-span-2">
           <p className="text-[10px] sm:text-xs font-black uppercase tracking-[0.22em] text-gray-500">Learning Authenticity Index</p>
           <div className="mt-3 sm:mt-4 flex items-center gap-4 sm:gap-6">
             {/* Animated Gauge */}
@@ -144,8 +163,8 @@ export function DashboardView({ setActiveTab, setShowCalendarModal }: DashboardV
           </div>
         </div>
 
-        {/* WALLET CARD */}
-        <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.03] backdrop-blur-sm p-5 sm:p-6">
+        {/* WALLET CARD (1 Col) */}
+        <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.03] backdrop-blur-sm p-5 sm:p-6 lg:col-span-1">
           <p className="text-[10px] sm:text-xs font-black uppercase tracking-[0.22em] text-gray-500">Wallet Balance</p>
           <p className="mt-3 sm:mt-4 text-3xl sm:text-4xl font-black text-white">{currentPoints.toLocaleString()}</p>
           <p className="mt-1 sm:mt-2 text-xs sm:text-sm text-emerald-300">≈ ₹{wallet?.rupees?.toFixed(2) ?? '0.00'}</p>
@@ -153,6 +172,35 @@ export function DashboardView({ setActiveTab, setShowCalendarModal }: DashboardV
           <button onClick={() => setActiveTab('rewards')} className="mt-3 sm:mt-4 text-xs sm:text-sm font-black text-cyan-300 hover:text-white transition-colors min-h-[44px] flex items-center">
             Open wallet →
           </button>
+        </div>
+
+        {/* MONETIZATION HUB (Full Width Banner) */}
+        <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.03] backdrop-blur-sm p-5 sm:p-6 sm:col-span-2 lg:col-span-4">
+          <p className="text-[10px] sm:text-xs font-black uppercase tracking-[0.22em] text-gray-500">Monetization Hub</p>
+          <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-6">
+            <div>
+              <p className="text-2xl sm:text-3xl font-black text-white">{totalVerifiedMinutes}</p>
+              <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] mt-2">Verified Min</p>
+            </div>
+            <div>
+              <p className="text-2xl sm:text-3xl font-black text-emerald-400">₹{totalInr.toFixed(2)}</p>
+              <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] mt-2">Total Earned</p>
+            </div>
+            <div className="pt-0 md:pt-0 md:pl-6 md:border-l border-white/5">
+              <p className="text-2xl font-black text-white">{(avgQualityScore * 100).toFixed(0)}%</p>
+              <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] mt-2">Avg Quality</p>
+            </div>
+            <div className="pt-0 md:pt-0 md:pl-6 md:border-l border-white/5">
+              <p className="text-2xl font-black text-cyan-400">{bestSessionPts}</p>
+              <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] mt-2">PB (Session)</p>
+            </div>
+          </div>
+          <div className="mt-4 pt-4 border-t border-white/5">
+             <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <p className="text-[9px] font-black text-emerald-400 uppercase tracking-wider">Earning at 8 pts/min</p>
+             </div>
+          </div>
         </div>
       </div>
 

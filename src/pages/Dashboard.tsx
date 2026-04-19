@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useUserStore } from '../store/userStore';
 import { useIsAdmin } from '../hooks/useIsAdmin';
+import { useRealtimeBroadcaster } from '../hooks/useRealtimeBroadcaster';
 import { DeepAurora } from '../components/ui/DeepAurora';
 
 // --- LAYOUT COMPONENTS ---
@@ -31,6 +32,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
 
   const { streakDays, weeklyData, isReadingMode } = useUserStore();
   const isAdmin = useIsAdmin();
+  useRealtimeBroadcaster();
 
   useEffect(() => {
     const handleFullscreenChange = () => setIsFullscreen(!!document.fullscreenElement);

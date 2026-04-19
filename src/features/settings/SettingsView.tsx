@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useUserStore } from '../../store/userStore';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../hooks/useAuth';
 
 export const SettingsView: React.FC = () => {
   const { 
@@ -8,11 +10,15 @@ export const SettingsView: React.FC = () => {
     settings, updateSettings,
     addNotification
   } = useUserStore();
+  const { user, refreshProfile, signOut } = useAuth();
 
   const [activeTab, setActiveTab] = useState<
     'basic' | 'professional' | 'learning' | 'security' | 'connected' | 
     'privacy' | 'accessibility' | 'notifications' | 'data' | 'account'
   >('basic');
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saved' | 'error'>('idle');
 
   // Local State: Basic Info
   const [displayName, setDisplayName] = useState(profile.displayName || '');
@@ -39,10 +45,78 @@ export const SettingsView: React.FC = () => {
   const [learningGoals, setLearningGoals] = useState((profile.learningGoals || []).join(', '));
 
   // Local State: Security
-  const [email, setEmail] = useState(settings.email || '');
+  const email = user?.email || settings.email || '';
   const [phone, setPhone] = useState(settings.phone || '');
 
-  const handleSaveProfile = () => {
+  /**
+   * Persist a single toggle change to Supabase immediately (fire-and-forget)
+   */
+  const persistToggleToBackend = useCallback(async (key: string, value: boolean) => {
+    if (!user?.id) return;
+    const currentAppSettings = { ...settings, [key]: value, accentColor };
+    try {
+      await supabase
+        .from('profiles')
+        .update({ app_settings: currentAppSettings as any })
+        .eq('id', user.id);
+    } catch {
+      // Silently fail — the local state is already updated
+    }
+  }, [user?.id, settings, accentColor]);
+
+  const handleToggleSetting = (key: keyof typeof settings) => {
+    const newValue = !settings[key];
+    updateSettings({ [key]: newValue });
+    void persistToggleToBackend(key, newValue as boolean);
+  };
+
+  /**
+   * Save all profile, extended_profile, and app_settings to Supabase
+   */
+  const handleSaveProfile = async () => {
+    setIsSaving(true);
+    setSaveStatus('idle');
+
+    // Build the extended profile JSONB payload
+    const extendedProfile = {
+      username, bio, dob, gender, location,
+      educationLevel, fieldOfStudy, institution, professionalTitle, industry,
+      portfolioUrl, linkedinUrl, websiteUrl,
+      skillLevel,
+      skillsHave: skillsHave.split(',').map(s => s.trim()).filter(Boolean),
+      skillsWant: skillsWant.split(',').map(s => s.trim()).filter(Boolean),
+      learningGoals: learningGoals.split(',').map(s => s.trim()).filter(Boolean),
+    };
+
+    // Build the app settings JSONB payload
+    const appSettingsPayload = {
+      ...settings,
+      email,
+      phone,
+      accentColor,
+    };
+
+    // 1. Persist to Supabase
+    if (user?.id) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          display_name: displayName,
+          extended_profile: extendedProfile as any,
+          app_settings: appSettingsPayload as any,
+        })
+        .eq('id', user.id);
+      
+      if (error) {
+        console.error('Settings save error:', error);
+        setSaveStatus('error');
+        addNotification({ title: 'Save Failed', message: `Could not sync settings: ${error.message}`, type: 'error' });
+        setIsSaving(false);
+        return;
+      }
+    }
+
+    // 2. Also update the local Zustand store
     updateProfile({ 
       displayName, username, bio, dob, gender, location,
       educationLevel, fieldOfStudy, institution, professionalTitle, industry,
@@ -53,11 +127,58 @@ export const SettingsView: React.FC = () => {
       learningGoals: learningGoals.split(',').map(s => s.trim()).filter(Boolean)
     });
     updateSettings({ email, phone });
-    addNotification({ title: 'Settings Saved', message: 'Your mega-dashboard preferences have been synchronized.', type: 'success' });
+
+    // 3. Re-fetch the backend profile to keep everything in sync
+    await refreshProfile();
+
+    setSaveStatus('saved');
+    addNotification({ title: 'Settings Saved', message: 'All changes synced to the cloud.', type: 'success' });
+    setIsSaving(false);
+
+    // Reset the "saved" badge after 3 seconds
+    setTimeout(() => setSaveStatus('idle'), 3000);
   };
 
-  const handleToggleSetting = (key: keyof typeof settings) => {
-    updateSettings({ [key]: !settings[key] });
+  /**
+   * Accent color change: save immediately
+   */
+  const handleAccentChange = async (colorId: string) => {
+    setAccentColor(colorId);
+    if (user?.id) {
+      const appSettingsPayload = { ...settings, accentColor: colorId };
+      await supabase
+        .from('profiles')
+        .update({ app_settings: appSettingsPayload as any })
+        .eq('id', user.id);
+    }
+  };
+
+  /**
+   * Export user data as JSON
+   */
+  const handleDownloadData = () => {
+    const data = {
+      profile: { displayName, username, bio, dob, gender, location, educationLevel, fieldOfStudy, institution, professionalTitle, industry, portfolioUrl, linkedinUrl, websiteUrl, skillLevel, skillsHave, skillsWant, learningGoals },
+      settings,
+      accentColor,
+      exportedAt: new Date().toISOString(),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vprepare-data-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    addNotification({ title: 'Data Exported', message: 'Your profile data has been downloaded as JSON.', type: 'success' });
+  };
+
+  /**
+   * Sign out handler
+   */
+  const handleSignOut = async () => {
+    await signOut();
+    addNotification({ title: 'Signed Out', message: 'You have been signed out.', type: 'info' });
   };
 
   const accentColors = [
@@ -106,6 +227,33 @@ export const SettingsView: React.FC = () => {
     </div>
   );
 
+  const SaveButton = () => (
+    <button 
+      onClick={handleSaveProfile} 
+      disabled={isSaving}
+      className={`w-full py-3.5 font-black text-xs uppercase tracking-widest rounded-xl transition-all duration-200 active:scale-95 shadow-lg ${
+        saveStatus === 'saved' 
+          ? 'bg-emerald-500 text-white shadow-emerald-500/20' 
+          : saveStatus === 'error'
+          ? 'bg-red-500 text-white shadow-red-500/20'
+          : 'bg-brand text-white shadow-brand/20 hover:opacity-90'
+      } ${isSaving ? 'opacity-60 cursor-wait' : ''}`}
+    >
+      {isSaving ? (
+        <span className="flex items-center justify-center gap-2">
+          <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+          Syncing...
+        </span>
+      ) : saveStatus === 'saved' ? (
+        '✓ All Changes Saved'
+      ) : saveStatus === 'error' ? (
+        '✗ Save Failed — Retry'
+      ) : (
+        'Save All Changes'
+      )}
+    </button>
+  );
+
   return (
     <div className="animate-[slide-up-fade_0.4s_ease-out] w-full max-w-7xl flex flex-col xl:flex-row gap-8 xl:h-[calc(100vh-160px)] xl:overflow-hidden pb-20 xl:pb-0">
       
@@ -113,7 +261,9 @@ export const SettingsView: React.FC = () => {
       <div className="w-full xl:w-80 shrink-0 space-y-6 xl:overflow-y-auto scrollbar-hide xl:pr-4">
         <div>
            <h2 className="text-3xl font-black font-jakarta text-white mb-2 tracking-tight">Settings Hub</h2>
-           <p className="text-gray-400 text-xs font-bold uppercase tracking-widest mb-2">Enterprise Dashboard</p>
+           <p className="text-gray-400 text-xs font-bold uppercase tracking-widest mb-2">
+             {user?.email ? `Signed in as ${user.email}` : 'Enterprise Dashboard'}
+           </p>
         </div>
         
         <div className="flex xl:flex-col gap-3 overflow-x-auto xl:overflow-hidden pb-4 xl:pb-0 scrollbar-hide">
@@ -142,7 +292,7 @@ export const SettingsView: React.FC = () => {
 
         <div className="hidden xl:block mt-8 p-6 bg-brand/10 border border-brand/20 rounded-2xl">
           <p className="text-xs text-brand font-black uppercase tracking-widest mb-3">Unsaved Changes?</p>
-          <button onClick={handleSaveProfile} className="w-full py-3.5 bg-brand text-white font-black text-xs uppercase tracking-widest rounded-xl hover:opacity-90 transition-all duration-200 active:scale-95 shadow-lg shadow-brand/20">Save All Changes</button>
+          <SaveButton />
         </div>
       </div>
 
@@ -162,12 +312,12 @@ export const SettingsView: React.FC = () => {
               <div className="flex items-center gap-6">
                 <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-[rgb(var(--brand-rgb))] to-blue-500 p-1">
                    <div className="w-full h-full bg-[#0A0A0A] rounded-full flex items-center justify-center text-3xl font-black text-white hover:bg-white/10 cursor-pointer transition-colors">
-                      {displayName.charAt(0)}
+                      {(displayName || user?.email || '?').charAt(0).toUpperCase()}
                    </div>
                 </div>
                 <div className="flex flex-col gap-2">
-                   <button className="px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-bold rounded-xl transition-colors">Change Avatar</button>
-                   <button className="px-5 py-2.5 bg-transparent border border-white/10 text-gray-400 hover:text-white text-xs font-bold rounded-xl transition-colors">Change Cover Photo</button>
+                   <p className="text-xs text-gray-500 font-bold">{user?.email || 'Not signed in'}</p>
+                   <p className="text-[10px] text-gray-600 uppercase tracking-widest font-bold">Member since {user?.created_at ? new Date(user.created_at).toLocaleDateString() : '—'}</p>
                 </div>
               </div>
 
@@ -219,7 +369,7 @@ export const SettingsView: React.FC = () => {
             <div className="space-y-8 animate-[fade-in_0.3s_ease-out] relative z-10 w-full max-w-3xl">
               <div>
                 <h3 className="text-2xl font-black text-white mb-2">Learning Identity & Goals</h3>
-                <p className="text-gray-400 text-sm font-medium">Calibrate VPREPARE’s engine to your exact skill level and ambitions.</p>
+                <p className="text-gray-400 text-sm font-medium">Calibrate VPREPARE's engine to your exact skill level and ambitions.</p>
               </div>
 
               <div className="space-y-6">
@@ -237,14 +387,6 @@ export const SettingsView: React.FC = () => {
                 {renderInput('Skills You Want To Learn', skillsWant, setSkillsWant, 'Rust, Go, Kubernetes')}
                 {renderInput('Core Learning Goals', learningGoals, setLearningGoals, 'Interview Prep, Career Growth')}
               </div>
-
-              <div className="mt-8 p-6 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-white mb-1">View Quiz & Test History</p>
-                  <p className="text-[10px] uppercase tracking-widest text-gray-500 font-bold">Comprehensive logs and grades</p>
-                </div>
-                <button className="px-6 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-bold text-white transition-colors">Open Vault</button>
-              </div>
             </div>
           )}
 
@@ -257,13 +399,15 @@ export const SettingsView: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {renderInput('Email Address', email, setEmail)}
+                <div>
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block mb-2">Email Address</label>
+                  <input 
+                    type="text" value={user?.email || email} readOnly
+                    className="w-full bg-[#0A0A0A] border border-white/10 rounded-xl px-5 py-4 text-sm font-bold text-gray-500 cursor-not-allowed" 
+                  />
+                  <p className="text-[9px] text-gray-600 mt-1.5 font-bold">Managed by authentication provider</p>
+                </div>
                 {renderInput('Phone Number', phone, setPhone)}
-              </div>
-
-              <div className="space-y-4 pt-4">
-                <button className="px-6 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm font-bold text-white transition-colors">Change Password</button>
-                <button className="px-6 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm font-bold text-white transition-colors ml-4">Change Username</button>
               </div>
 
               <div className="pt-8 border-t border-white/10 space-y-4">
@@ -271,13 +415,16 @@ export const SettingsView: React.FC = () => {
               </div>
 
               <div className="pt-8 space-y-4">
-                <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest mb-4">Active Sessions & Logs</h4>
+                <h4 className="text-xs font-black text-gray-400 uppercase tracking-widest mb-4">Active Session</h4>
                 <div className="p-5 bg-white/5 border border-white/10 rounded-xl flex items-center justify-between">
                    <div>
-                      <p className="text-white font-bold text-sm">Windows PC • Chrome (Current)</p>
-                      <p className="text-[#22c55e] font-bold text-[10px] uppercase tracking-widest mt-1">IP: 192.168.1.1</p>
+                      <p className="text-white font-bold text-sm">Current Browser Session</p>
+                      <p className="text-emerald-400 font-bold text-[10px] uppercase tracking-widest mt-1 flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse" />
+                        Active Now
+                      </p>
                    </div>
-                   <button className="px-5 py-2 bg-transparent border border-red-500 text-red-500 rounded-lg text-xs font-bold hover:bg-red-500/10">Log Out Extraneous</button>
+                   <button onClick={handleSignOut} className="px-5 py-2 bg-transparent border border-red-500 text-red-500 rounded-lg text-xs font-bold hover:bg-red-500/10 transition-colors">Sign Out</button>
                 </div>
               </div>
             </div>
@@ -326,9 +473,17 @@ export const SettingsView: React.FC = () => {
                 <h4 className="text-sm font-bold text-white mb-4">Platform Accent Color</h4>
                 <div className="flex flex-wrap gap-4">
                   {accentColors.map(color => (
-                    <button key={color.id} onClick={() => setAccentColor(color.id)} className={`w-12 h-12 rounded-full border-2 transition-transform active:scale-95 ${accentColor === color.id ? 'border-white scale-110 shadow-[0_0_20px_currentColor]' : 'border-transparent hover:scale-105'}`} style={{ backgroundColor: color.hex, color: color.hex }}></button>
+                    <button 
+                      key={color.id} 
+                      onClick={() => handleAccentChange(color.id)} 
+                      className={`w-12 h-12 rounded-full border-2 transition-transform active:scale-95 ${accentColor === color.id ? 'border-white scale-110 shadow-[0_0_20px_currentColor]' : 'border-transparent hover:scale-105'}`} 
+                      style={{ backgroundColor: color.hex, color: color.hex }}
+                    />
                   ))}
                 </div>
+                <p className="text-[10px] text-gray-600 font-bold mt-3">
+                  Selected: {accentColors.find(c => c.id === accentColor)?.name || accentColor} — saved automatically
+                </p>
               </div>
 
               <div className="space-y-4 pt-4">
@@ -354,12 +509,12 @@ export const SettingsView: React.FC = () => {
             </div>
           )}
 
-          {/* 9. DATA, ADS & SUPPORT */}
+          {/* 9. DATA & SUPPORT */}
           {activeTab === 'data' && (
             <div className="space-y-8 animate-[fade-in_0.3s_ease-out] relative z-10 w-full max-w-3xl">
               <div>
-                <h3 className="text-2xl font-black text-white mb-2">Data, Ads & Support</h3>
-                <p className="text-gray-400 text-sm font-medium">Manage your telemetry, advertisement targeting, or reach out to Staff.</p>
+                <h3 className="text-2xl font-black text-white mb-2">Data & Support</h3>
+                <p className="text-gray-400 text-sm font-medium">Manage your telemetry or reach out to Staff.</p>
               </div>
               
               <div className="space-y-4 border-b border-white/10 pb-8">
@@ -368,7 +523,7 @@ export const SettingsView: React.FC = () => {
               </div>
 
               <div className="space-y-4 pt-4">
-                <button className="flex items-center gap-4 w-full p-5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition-colors text-left group">
+                <button onClick={handleDownloadData} className="flex items-center gap-4 w-full p-5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition-colors text-left group">
                   <span className="text-2xl group-hover:scale-110 transition-transform">📥</span>
                   <div>
                     <span className="text-sm font-bold text-white block">Download Your Data</span>
@@ -392,6 +547,13 @@ export const SettingsView: React.FC = () => {
                 <h3 className="text-2xl font-black text-white mb-2">Account Management</h3>
                 <p className="text-gray-400 text-sm font-medium">System-level lifecycle controls for your VPREPARE identity.</p>
               </div>
+
+              {/* Sign Out Card */}
+              <div className="p-8 bg-white/5 border border-white/10 rounded-3xl space-y-4">
+                <h4 className="text-lg font-black text-white">Sign Out</h4>
+                <p className="text-sm text-gray-400 font-medium">End your current session. Your data, streak, and preferences are saved in the cloud and will be restored when you sign back in.</p>
+                <button onClick={handleSignOut} className="mt-4 px-8 py-3 bg-white/10 hover:bg-white/20 text-white font-bold text-sm rounded-xl transition-colors">Sign Out of VPREPARE</button>
+              </div>
               
               <div className="p-8 bg-black border border-white/10 rounded-3xl space-y-4">
                 <h4 className="text-lg font-black text-white">Deactivate Account</h4>
@@ -411,9 +573,7 @@ export const SettingsView: React.FC = () => {
         
         {/* Mobile Save Button */}
         <div className="mt-6 xl:hidden">
-          <button onClick={handleSaveProfile} className="w-full py-4 bg-brand text-white font-black text-sm uppercase tracking-widest rounded-2xl shadow-[0_4px_20px_rgba(var(--brand-rgb),0.4)]">
-            Save All Changes
-          </button>
+          <SaveButton />
         </div>
 
       </div>

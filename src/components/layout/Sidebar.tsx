@@ -72,10 +72,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 if (item.id === 'courses') setCourseView?.('catalog');
                 if (item.id === 'storybooks') setInsightView?.('grid');
               }}
-              // Make active tab use the dynamic color variable too!
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all duration-300 group
                 ${isActive ? 'text-white border shadow-lg' : 'text-gray-400 hover:bg-white/5 hover:text-white border border-transparent'}
-                ${isComingSoon ? 'opacity-50 cursor-not-allowed hover:bg-transparent hover:text-gray-500' : ''}
+                ${isComingSoon ? 'opacity-40 cursor-not-allowed hover:bg-transparent hover:text-gray-400' : ''}
               `}
               style={isActive ? {
                 backgroundColor: 'rgba(var(--brand-rgb), 0.15)',

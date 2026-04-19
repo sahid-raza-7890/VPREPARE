@@ -29,8 +29,6 @@ export function RewardsView() {
     message: '',
     error: '',
   });
-  const propellerZone = import.meta.env.VITE_PROPELLER_ZONE || import.meta.env.NEXT_PUBLIC_PROPELLER_ZONE;
-
   const categories = useMemo(() => {
     const values = new Set((wallet?.history ?? []).map((item) => item.category));
     return ['all', ...values];
@@ -113,49 +111,23 @@ export function RewardsView() {
           <div className="rounded-[2rem] border border-white/10 bg-[rgb(var(--bg-card))] p-6">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
-                <p className="text-xs font-black uppercase tracking-[0.22em] text-gray-500">Rewarded ads</p>
-                <h3 className="mt-2 text-xl font-black text-white">Watch a rewarded ad for +50 points</h3>
-                <p className="mt-2 text-sm text-gray-400">Server-side capped at 3 rewarded ads per day.</p>
+                <p className="text-xs font-black uppercase tracking-[0.22em] text-cyan-400">Streak Freeze</p>
+                <h3 className="mt-2 text-xl font-black text-white">Buy a streak freeze coupon</h3>
+                <p className="mt-2 text-sm text-gray-400">100 points per freeze. You can hold up to 3 freezes at once.</p>
               </div>
               <ActionButton
                 busy={actionState.busy}
                 onClick={() =>
                   runAction(async () => {
-                    if (!propellerZone) {
-                      const payload = await apiRequest<{ earned: number }>('/api/wallet/earn-ad-reward', {
-                        method: 'POST',
-                        body: JSON.stringify({ fallback: true }),
-                      });
-                      return `Rewarded ad fallback granted. +${payload.earned} points.`;
-                    }
-
-                    return new Promise<string>((resolve, reject) => {
-                      window.__adzone = window.__adzone || [];
-                      window.__adzone.push({ id: propellerZone });
-                      window.onAdComplete = async () => {
-                        try {
-                          const payload = await apiRequest<{ earned: number }>('/api/wallet/earn-ad-reward', {
-                            method: 'POST',
-                            body: JSON.stringify({ zone: propellerZone }),
-                          });
-                          resolve(`Rewarded ad complete. +${payload.earned} points.`);
-                        } catch (error) {
-                          reject(error);
-                        } finally {
-                          window.onAdComplete = undefined;
-                        }
-                      };
-
-                      window.setTimeout(() => {
-                        if (window.onAdComplete) {
-                          Promise.resolve(window.onAdComplete()).catch(reject);
-                        }
-                      }, 1200);
+                    const result = await apiRequest<{ streak_freeze: number }>('/api/wallet/buy-freeze', {
+                      method: 'POST',
+                      body: JSON.stringify({}),
                     });
+                    return `Freeze purchased. You now have ${result.streak_freeze} freeze(s).`;
                   })
                 }
               >
-                Watch rewarded ad
+                Buy freeze
               </ActionButton>
             </div>
           </div>

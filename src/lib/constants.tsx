@@ -22,57 +22,11 @@ export const DASHBOARD_QUOTES = [
   { text: "Success is the sum of small efforts repeated day in and day out.", author: "Robert Collier" },
 ];
 
-export const TICKER_EVENTS = [
-  { icon: '🎉', text: 'Sneha K. completed React 19: Hooks & earned 140 pts' },
-  { icon: '💸', text: 'Rahul M. just withdrew ₹850 via UPI · 4 mins ago' },
-  { icon: '🔥', text: 'Alex Chen extended their streak to 45 days!' },
-  { icon: '🏆', text: 'Priya D. reached Diamond League this week' },
-  { icon: '🧠', text: 'David Kim passed Cybersecurity Phase 7 quiz with 10/10' },
-  { icon: '⭐', text: 'New course unlocked: Machine Learning Supervised Algorithms' },
-  { icon: '💡', text: 'Aman V. completed all 3 Daily Quests and claimed Bonus Chest' },
-];
+export const TICKER_EVENTS: { icon: string; text: string }[] = [];
 
-export const COURSE_CATALOG = [
-  { id: 101, domain: 'school', domainLabel: 'School', subject: 'Mathematics', title: 'Algebra Basics: Equations & Expressions', pages: 10, time: '18m', reward: 40, emoji: '🔢', color: '#3B82F6', prerequisiteId: undefined as number | undefined },
-  { id: 102, domain: 'school', domainLabel: 'School', subject: 'Mathematics', title: 'Geometry: Triangles & Theorems', pages: 12, time: '20m', reward: 45, emoji: '📐', color: '#3B82F6', prerequisiteId: 101 },
-  { id: 103, domain: 'school', domainLabel: 'School', subject: 'Science', title: 'Cells & Life Processes', pages: 9, time: '15m', reward: 35, emoji: '🔬', color: '#22c55e', prerequisiteId: undefined as number | undefined },
-  { id: 104, domain: 'school', domainLabel: 'School', subject: 'Science', title: "Motion, Force & Newton's Laws", pages: 11, time: '18m', reward: 40, emoji: '⚡', color: '#22c55e', prerequisiteId: 103 },
-  { id: 105, domain: 'school', domainLabel: 'School', subject: 'English', title: 'Grammar: Tenses & Active/Passive Voice', pages: 8, time: '12m', reward: 30, emoji: '📝', color: '#F59E0B', prerequisiteId: undefined as number | undefined },
-  { id: 106, domain: 'school', domainLabel: 'School', subject: 'Social Studies', title: 'Indian History: Mughal Empire', pages: 14, time: '22m', reward: 50, emoji: '🏛️', color: '#EC4899', prerequisiteId: undefined as number | undefined },
-  { id: 201, domain: 'intermediate', domainLabel: 'Intermediate', subject: 'Physics', title: 'Kinematics: Motion in 1D & 2D', pages: 16, time: '28m', reward: 70, emoji: '🚀', color: '#6366F1', prerequisiteId: undefined as number | undefined },
-  { id: 202, domain: 'intermediate', domainLabel: 'Intermediate', subject: 'Physics', title: 'Laws of Motion & Friction', pages: 14, time: '24m', reward: 65, emoji: '⚙️', color: '#6366F1', prerequisiteId: 201 },
-  { id: 203, domain: 'intermediate', domainLabel: 'Intermediate', subject: 'Chemistry', title: 'Atomic Structure & Periodic Table', pages: 18, time: '30m', reward: 75, emoji: '⚗️', color: '#F97316', prerequisiteId: undefined as number | undefined },
-  { id: 204, domain: 'intermediate', domainLabel: 'Intermediate', subject: 'Chemistry', title: 'Chemical Bonding & Molecular Structure', pages: 20, time: '35m', reward: 85, emoji: '🧪', color: '#F97316', prerequisiteId: 203 },
-  { id: 205, domain: 'intermediate', domainLabel: 'Intermediate', subject: 'Mathematics', title: 'Calculus: Limits & Derivatives', pages: 22, time: '38m', reward: 90, emoji: '∫', color: '#3B82F6', prerequisiteId: 102 },
-  { id: 206, domain: 'intermediate', domainLabel: 'Intermediate', subject: 'Biology', title: 'Cell Division: Mitosis & Meiosis', pages: 15, time: '25m', reward: 65, emoji: '🧬', color: '#22c55e', prerequisiteId: undefined as number | undefined },
-  { id: 301, domain: 'college', domainLabel: 'College', subject: 'Programming', title: 'Java: OOP Fundamentals', pages: 12, time: '20m', reward: 75, emoji: '☕', color: '#F97316', prerequisiteId: undefined as number | undefined },
-  { id: 302, domain: 'college', domainLabel: 'College', subject: 'Programming', title: 'Data Structures: Arrays & Linked Lists', pages: 18, time: '30m', reward: 90, emoji: '🔗', color: '#F97316', prerequisiteId: 301 },
-  { id: 303, domain: 'college', domainLabel: 'College', subject: 'Cybersecurity', title: 'The CIA Triad: Confidentiality, Integrity, Availability', pages: 14, time: '22m', reward: 100, emoji: '🔐', color: '#A855F7', prerequisiteId: undefined as number | undefined },
-  { id: 304, domain: 'college', domainLabel: 'College', subject: 'Cybersecurity', title: 'Network Protocols & Attack Vectors', pages: 20, time: '35m', reward: 120, emoji: '🌐', color: '#A855F7', prerequisiteId: 303 },
-  { id: 305, domain: 'college', domainLabel: 'College', subject: 'DBMS', title: 'SQL: Queries, Joins & Transactions', pages: 16, time: '28m', reward: 85, emoji: '🗄️', color: '#06B6D4', prerequisiteId: undefined as number | undefined },
-  { id: 306, domain: 'college', domainLabel: 'College', subject: 'Operating Systems', title: 'Process Management & Scheduling', pages: 15, time: '26m', reward: 80, emoji: '💻', color: '#06B6D4', prerequisiteId: undefined as number | undefined },
-  { id: 307, domain: 'college', domainLabel: 'College', subject: 'Computer Networks', title: 'OSI Model & TCP/IP Stack', pages: 14, time: '24m', reward: 80, emoji: '📡', color: '#EC4899', prerequisiteId: undefined as number | undefined },
-  { id: 401, domain: 'professional', domainLabel: 'Professional', subject: 'Web Development', title: 'React 19: Hooks, State & Modern Patterns', pages: 22, time: '40m', reward: 140, emoji: '⚛️', color: '#61DAFB', prerequisiteId: undefined as number | undefined },
-  { id: 402, domain: 'professional', domainLabel: 'Professional', subject: 'Web Development', title: 'Node.js & Express: REST API Design', pages: 20, time: '36m', reward: 130, emoji: '🟢', color: '#61DAFB', prerequisiteId: 401 },
-  { id: 403, domain: 'professional', domainLabel: 'Professional', subject: 'Cloud & DevOps', title: 'Docker & Containers: From Zero to Deployment', pages: 18, time: '32m', reward: 120, emoji: '🐳', color: '#0EA5E9', prerequisiteId: undefined as number | undefined },
-  { id: 404, domain: 'professional', domainLabel: 'Professional', subject: 'Cloud & DevOps', title: 'AWS Core Services: EC2, S3 & Lambda', pages: 24, time: '44m', reward: 160, emoji: '☁️', color: '#0EA5E9', prerequisiteId: 403 },
-  { id: 405, domain: 'professional', domainLabel: 'Professional', subject: 'Data Science', title: 'Python for Data Analysis: Pandas & NumPy', pages: 20, time: '36m', reward: 130, emoji: '🐍', color: '#22c55e', prerequisiteId: undefined as number | undefined },
-  { id: 406, domain: 'professional', domainLabel: 'Professional', subject: 'Data Science', title: 'Machine Learning: Supervised Algorithms', pages: 26, time: '48m', reward: 180, emoji: '🤖', color: '#22c55e', prerequisiteId: 405 },
-  { id: 407, domain: 'professional', domainLabel: 'Professional', subject: 'Cybersecurity', title: 'Ethical Hacking: Penetration Testing Basics', pages: 22, time: '40m', reward: 150, emoji: '🕵️', color: '#A855F7', prerequisiteId: undefined as number | undefined },
-  
-  // New Elite Mock Courses
-  { id: 501, domain: 'master', domainLabel: 'Master', subject: 'Systems', title: 'Distributed Systems Architecture', pages: 30, time: '60m', reward: 220, emoji: '🖥️', color: '#F43F5E', prerequisiteId: undefined as number | undefined },
-  { id: 502, domain: 'master', domainLabel: 'Master', subject: 'Systems', title: 'Microservices & Event-Driven Design', pages: 35, time: '72m', reward: 250, emoji: '🖧', color: '#F43F5E', prerequisiteId: 501 },
-  { id: 503, domain: 'master', domainLabel: 'Master', subject: 'Web Development', title: 'Advanced Next.js 15: Server Components', pages: 28, time: '55m', reward: 200, emoji: '⚛️', color: '#61DAFB', prerequisiteId: 401 },
-  { id: 504, domain: 'master', domainLabel: 'Master', subject: 'Data Science', title: 'Deep Learning with PyTorch', pages: 38, time: '80m', reward: 300, emoji: '🔥', color: '#EF4444', prerequisiteId: 406 },
-];
+export const COURSE_CATALOG: any[] = [];
 
-export const REVISION_SESSIONS = [
-  { id: 101, title: 'Java: Polymorphism', subject: 'Programming', phase: 1, due: 'Today', cards: 8, baseReward: 25, urgency: 'critical', memoryStrength: 15 },
-  { id: 102, title: 'Security: Authentication', subject: 'Security', phase: 3, due: 'Today', cards: 5, baseReward: 30, urgency: 'high', memoryStrength: 30 },
-  { id: 103, title: 'Physics: Kinematics', subject: 'Physics', phase: 7, due: 'Tomorrow', cards: 12, baseReward: 50, urgency: 'normal', memoryStrength: 65 },
-  { id: 104, title: 'Math: Calculus Limits', subject: 'Mathematics', phase: 'Done', due: 'Completed', cards: 4, baseReward: 0, urgency: 'mastered', memoryStrength: 95 },
-];
+export const REVISION_SESSIONS: any[] = [];
 
 export const DAILY_INSIGHTS = [
   { id: 201, title: 'What does this print?', topic: 'JavaScript', readTime: '1m', reward: 25, status: 'unread', saved: false, theme: 'from-yellow-900 to-orange-900',
@@ -109,31 +63,13 @@ export const DAILY_INSIGHTS = [
   },
 ];
 
-export const LEADERBOARD_DATA = [
-  { rank: 1, name: "Alex Chen", points: 12450, tier: "Grandmaster", avatar: "A", trend: "same", trendVal: 0 },
-  { rank: 2, name: "Sarah Jenkins", points: 11800, tier: "Master", avatar: "S", trend: "up", trendVal: 2 },
-  { rank: 3, name: "David Kim", points: 10950, tier: "Master", avatar: "D", trend: "down", trendVal: 1 },
-  { rank: 4, name: "Elena Rodriguez", points: 9800, tier: "Diamond", avatar: "E", trend: "up", trendVal: 4 },
-  { rank: 5, name: "Marcus Johnson", points: 9450, tier: "Diamond", avatar: "M", trend: "same", trendVal: 0 },
-  { rank: 6, name: "Priya Patel", points: 9100, tier: "Platinum", avatar: "P", trend: "down", trendVal: 2 },
-  { rank: 7, name: "James Wilson", points: 8900, tier: "Platinum", avatar: "J", trend: "up", trendVal: 1 },
-];
+export const LEADERBOARD_DATA: any[] = [];
 
-export const WALLET_LEDGER = [
-  { id: 1, type: 'earn', title: 'Passed Validation: OOP', amount: '+50', date: 'Today, 10:30 AM', icon: '🎯', color: 'text-[#22c55e]' },
-  { id: 2, type: 'earn', title: 'Daily Insight Completed', amount: '+15', date: 'Today, 09:15 AM', icon: '💡', color: 'text-[#22c55e]' },
-  { id: 3, type: 'spend', title: 'Purchased: Streak Freeze', amount: '-100', date: 'Yesterday, 11:00 PM', icon: '❄️', color: 'text-gray-400' },
-  { id: 6, type: 'spend', title: 'Cash Withdrawal (UPI)', amount: '-2000', date: 'Feb 28, 2026', icon: '💸', color: 'text-red-400' },
-  { id: 4, type: 'earn', title: 'Revision Phase 3 (2X)', amount: '+60', date: 'Feb 27, 2026', icon: '🧠', color: 'text-[#22c55e]' },
-];
+export const WALLET_LEDGER: any[] = [];
 
-export const GLOBAL_PAYOUTS = [
-  { id: 1, user: 'Rahul M.', amount: '₹850', method: 'UPI', time: '2 mins ago' },
-  { id: 2, user: 'Sneha K.', amount: '₹1,200', method: 'Bank', time: '14 mins ago' },
-  { id: 3, user: 'Aman V.', amount: '₹400', method: 'UPI', time: '32 mins ago' },
-  { id: 4, user: 'Priya D.', amount: '₹2,500', method: 'Bank', time: '1 hour ago' },
-  { id: 5, user: 'Vikram S.', amount: '₹600', method: 'UPI', time: '2 hours ago' },
-];
+export const GLOBAL_PAYOUTS: any[] = [];
+
+export const STORYBOOKS_DATA: any[] = [];
 
 export const STORE_ITEMS = [
   { id: 1, category: 'Mystery', title: 'Daily Loot Box', desc: 'Open for a chance to win rare cosmetics, freezes, or up to 5,000 PTS.', price: 250, icon: '🎁', bg: 'from-pink-900/50 to-rose-900/50' },
@@ -145,29 +81,11 @@ export const STORE_ITEMS = [
 export const COMMUNITY_CHANNELS = ['general', 'payout-proofs', 'java-help', 'physics-doubts'];
 export const VOICE_CHANNELS = ['Silent Study Room 📚', 'Lofi Focus 🎧'];
 
-export const ONLINE_MEMBERS = [
-  { id: 1, name: "Prof. Gupta", role: "Mentor", status: "online", color: "text-blue-400" },
-  { id: 2, name: "Sneha K.", role: "Diamond", status: "online", color: "text-purple-400" },
-  { id: 3, name: "Rahul M.", role: "Gold", status: "idle", color: "text-yellow-400" },
-  { id: 4, name: "Aman V.", role: "Silver", status: "online", color: "text-gray-400" },
-  { id: 5, name: "Priya Patel", role: "Platinum", status: "idle", color: "text-green-400" },
-];
+export const ONLINE_MEMBERS: any[] = [];
 
 export const INITIAL_CHANNEL_CHATS: Record<string, any[]> = {
-  'payout-proofs': [
-    { id: 4, user_name: 'Rahul M.', role: 'Gold', time: '11:05 AM', content: 'Just got my first UPI withdrawal! Took like 2 hours to process. This platform is actually legit. Keeping my streak alive 🔥', is_bot: false, is_image: true, has_reactions: true },
-    { id: 3, user_name: 'System Bot', role: 'Admin', time: '11:00 AM', content: '🎉 <strong>Sneha K.</strong> just reached a 30-Day Streak! They unlocked the Consistency Master badge.', is_bot: true, is_image: false, has_reactions: false }
-  ],
-  'general': [
-    { id: 2, user_name: 'Priya Patel', role: 'Platinum', time: '09:45 AM', content: 'Morning everyone! Ready to crush some modules today 🚀', is_bot: false, is_image: false, has_reactions: false },
-    { id: 1, user_name: 'Aman V.', role: 'Silver', time: '09:30 AM', content: 'Did anyone check out the new Quantum Cryptography insight? Mind-blowing.', is_bot: false, is_image: false, has_reactions: false }
-  ],
-  'java-help': [
-    { id: 6, user_name: 'David Kim', role: 'Master', time: '10:26 AM', content: 'Just remember: Encapsulation hides data, Inheritance shares data, Polymorphism alters behavior.', is_bot: false, is_image: false, has_reactions: false },
-    { id: 5, user_name: 'Karan B.', role: 'Bronze', time: '10:20 AM', content: 'Can someone explain Polymorphism like I am 5?', is_bot: false, is_image: false, has_reactions: false }
-  ],
-  'physics-doubts': [
-    { id: 8, user_name: 'Prof. Gupta', role: 'Mentor', time: '08:15 AM', content: 'F=ma. Always draw a free body diagram first before solving for tension!', is_bot: false, is_image: false, has_reactions: true },
-    { id: 7, user_name: 'Riya T.', role: 'Gold', time: '08:10 AM', content: 'I am stuck on the Newton\'s Laws module. Question 4 about tension is really confusing.', is_bot: false, is_image: false, has_reactions: false }
-  ]
+  'payout-proofs': [],
+  'general': [],
+  'java-help': [],
+  'physics-doubts': []
 };

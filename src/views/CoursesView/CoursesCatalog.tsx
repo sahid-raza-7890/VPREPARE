@@ -7,6 +7,8 @@ import {
   type Subject,
 } from '../../lib/courseCatalog';
 import { Breadcrumb } from './shared/Breadcrumb';
+import { useDynamicCatalog, type DynamicSubject } from '../../hooks/useDynamicCatalog';
+import { Sparkles } from 'lucide-react';
 
 interface CoursesCatalogProps {
   completedCount: number;
@@ -24,59 +26,14 @@ const domainCards = [
 ] as const;
 
 interface SearchResult {
-  subject: Subject;
+  subject: Subject | DynamicSubject;
   domain: string;
   domainDetail: string;
   color: string;
 }
 
-function buildSearchIndex(): SearchResult[] {
-  const results: SearchResult[] = [];
 
-  // School subjects
-  for (const schoolClass of SCHOOL_CATALOG) {
-    for (const subject of schoolClass.subjects) {
-      results.push({
-        subject,
-        domain: 'School',
-        domainDetail: `Class ${schoolClass.classNum}`,
-        color: '#3b82f6',
-      });
-    }
-  }
 
-  // Intermediate subjects
-  for (const group of INTER_CATALOG) {
-    for (const year of [1, 2] as const) {
-      for (const subject of group.years[year]) {
-        results.push({
-          subject,
-          domain: 'Intermediate',
-          domainDetail: `${group.label} · Year ${year}`,
-          color: group.color,
-        });
-      }
-    }
-  }
-
-  // College subjects
-  for (const degree of COLLEGE_CATALOG) {
-    for (const branch of degree.branches) {
-      for (const subject of branch.subjects) {
-        results.push({
-          subject,
-          domain: 'College',
-          domainDetail: `${degree.label} · ${branch.name}`,
-          color: degree.color,
-        });
-      }
-    }
-  }
-
-  return results;
-}
-
-const ALL_SUBJECTS = buildSearchIndex();
 
 export const CoursesCatalog: React.FC<CoursesCatalogProps> = ({
   completedCount,
@@ -86,13 +43,56 @@ export const CoursesCatalog: React.FC<CoursesCatalogProps> = ({
   onGoCollege,
   onSelectSubject,
 }) => {
+  const { all: dynamicCourses } = useDynamicCatalog();
   const handlers = [onGoSchool, onGoIntermediate, onGoCollege];
   const [searchQuery, setSearchQuery] = useState('');
+
+  const searchIndex = useMemo(() => {
+    const results: SearchResult[] = [];
+
+    // School subjects
+    for (const schoolClass of SCHOOL_CATALOG) {
+      for (const subject of schoolClass.subjects) {
+        results.push({ subject, domain: 'School', domainDetail: `Class ${schoolClass.classNum}`, color: '#3b82f6' });
+      }
+    }
+
+    // Inter subjects
+    for (const group of INTER_CATALOG) {
+      for (const year of [1, 2] as const) {
+        for (const subject of group.years[year]) {
+          results.push({ subject, domain: 'Intermediate', domainDetail: `${group.label} · Year ${year}`, color: group.color });
+        }
+      }
+    }
+
+    // College subjects
+    for (const degree of COLLEGE_CATALOG) {
+      for (const branch of degree.branches) {
+        for (const subject of branch.subjects) {
+          results.push({ subject, domain: 'College', domainDetail: `${degree.label} · ${branch.name}`, color: degree.color });
+        }
+      }
+    }
+
+    // ── DATABASE DYNAMIC COURSES ──
+    for (const subject of dynamicCourses) {
+      const domainLabel = subject.domain.charAt(0).toUpperCase() + subject.domain.slice(1);
+      results.push({
+        subject,
+        domain: domainLabel,
+        domainDetail: 'AI Generated Library',
+        color: '#8b5cf6'
+      });
+    }
+
+    return results;
+  }, [dynamicCourses]);
 
   const searchResults = useMemo(() => {
     if (!searchQuery.trim() || searchQuery.length < 2) return [];
     const q = searchQuery.toLowerCase();
-    return ALL_SUBJECTS.filter(
+    return searchIndex.filter(
       (r) =>
         r.subject.name.toLowerCase().includes(q) ||
         r.subject.badge.toLowerCase().includes(q) ||
@@ -101,7 +101,7 @@ export const CoursesCatalog: React.FC<CoursesCatalogProps> = ({
         r.domainDetail.toLowerCase().includes(q) ||
         r.subject.chapters.some((ch) => ch.name.toLowerCase().includes(q))
     ).slice(0, 12);
-  }, [searchQuery]);
+  }, [searchQuery, searchIndex]);
 
   const isSearching = searchQuery.trim().length >= 2;
 
@@ -163,15 +163,28 @@ export const CoursesCatalog: React.FC<CoursesCatalogProps> = ({
                   onClick={() => onSelectSubject?.(result.subject)}
                   className="group/card rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5 text-left transition-all hover:-translate-y-1 hover:border-white/20 min-h-[44px]"
                 >
-                  <div className="flex items-center gap-3 mb-3">
+                   <div className="flex items-center gap-3 mb-3">
                     <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0"
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 relative"
                       style={{ backgroundColor: `${result.color}15` }}
                     >
                       {result.subject.icon}
+                      {(result.subject as any).isNew && (
+                        <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4">
+                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand opacity-75"></span>
+                           <span className="relative inline-flex rounded-full h-4 w-4 bg-brand border-2 border-black flex items-center justify-center">
+                              <Sparkles className="w-2 h-2 text-white" />
+                           </span>
+                        </span>
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-black text-white truncate">{result.subject.name}</h4>
+                      <h4 className="text-sm font-black text-white truncate flex items-center gap-2">
+                        {result.subject.name}
+                        {(result.subject as any).isNew && (
+                          <span className="text-[7px] font-black bg-brand px-1.5 py-0.5 rounded text-white uppercase tracking-tighter shadow-[0_0_10px_rgba(var(--brand-rgb),0.5)]">NEW</span>
+                        )}
+                      </h4>
                       <p className="text-[10px] font-bold text-gray-500 truncate">{result.domainDetail}</p>
                     </div>
                     <span

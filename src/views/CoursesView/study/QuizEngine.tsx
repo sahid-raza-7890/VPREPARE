@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
 import type { Subject } from '../../../lib/courseCatalog';
+import { EarningBreakdown } from '../../../components/EarningBreakdown';
+import { getQuizMultiplier, getStreakMultiplier } from '../../../lib/earningConstants';
+import { supabase } from '../../../lib/supabase';
+import { useUserStore } from '../../../store/userStore';
+import { useCamera } from '../../../hooks/useCamera';
+import { CameraProctor } from '../../../components/CameraProctor';
 
 interface QuizQuestion {
   q: string;
@@ -22,6 +28,8 @@ interface QuizEngineProps {
   setQuizSubmitted: (value: boolean) => void;
   tabWarnings: number;
   setTabWarnings: (value: number | ((prev: number) => number)) => void;
+  sessionId: string | null;
+  earningData: { readingPts: number; verifiedMinutes: number; qualityScore: number };
   onDeductPoints: (n: number) => void;
   onMarkComplete: (score: number) => void;
   onContinue: () => void;
@@ -57,6 +65,9 @@ const GENERIC_QUIZ: QuizQuestion[] = [
   { q: 'Passing 7/10 suggests?', opts: ['Solid baseline understanding', 'Pure luck only', 'No need for revision', 'The quiz was invalid'], ans: 0 },
 ];
 
+/** Points deducted per tab switch during quiz */
+const TAB_SWITCH_PENALTY = 50;
+
 export const QuizEngine: React.FC<QuizEngineProps> = ({
   subject,
   qIdx,
@@ -71,6 +82,8 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({
   setQuizSubmitted,
   tabWarnings,
   setTabWarnings,
+  sessionId,
+  earningData,
   onDeductPoints,
   onMarkComplete,
   onContinue,
@@ -78,10 +91,28 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({
   onReread,
 }) => {
   const [warningBanner, setWarningBanner] = useState(false);
+  const [warningText, setWarningText] = useState('');
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
+  const [showEarnings, setShowEarnings] = useState(false);
+  const { stream, error: cameraError, isLoading: cameraLoading, startCamera, stopCamera } = useCamera();
+  const [cameraActive, setCameraActive] = useState(false);
   const questions = useMemo(() => (subject ? QUIZ_QUESTIONS[subject.id] ?? GENERIC_QUIZ : GENERIC_QUIZ), [subject]);
   const currentQuestion = questions[qIdx];
 
+  const { streakDays } = useUserStore();
+  const quizMultiplier = getQuizMultiplier(quizScore);
+  const streakMultiplier = getStreakMultiplier(streakDays);
+
+  // ── CAMERA GATE: Initialize on mount ──
+  useEffect(() => {
+    // Only start if not submitted
+    if (!quizSubmitted && !cameraActive) {
+      void startCamera().then(() => setCameraActive(true));
+    }
+    return () => stopCamera();
+  }, [cameraActive, quizSubmitted, startCamera, stopCamera]);
+
+  // ── QUESTION TIMER (45s per question, auto-advance on timeout) ──
   useEffect(() => {
     if (quizSubmitted) return undefined;
     setQuestionTimer(45);
@@ -90,6 +121,8 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({
       setQuestionTimer((prev) => {
         if (prev <= 1) {
           window.clearInterval(timer);
+          // Auto-fail: mark as wrong (no answer = -1) and advance
+          setQuizAnswers((prevAns) => ({ ...prevAns, [qIdx]: -1 }));
           if (qIdx < questions.length - 1) setQIdx((prevIdx) => prevIdx + 1);
           else submitQuiz();
           return 45;
@@ -100,29 +133,70 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({
     return () => window.clearInterval(timer);
   }, [qIdx, questions.length, quizAnswers, quizSubmitted, setQIdx, setQuestionTimer]);
 
+  // ── ANTI-CHEAT: TAB SWITCH DETECTION ──
+  // ANY tab switch during quiz = instant fail of current question + 50pt deduction
   useEffect(() => {
     if (quizSubmitted) return undefined;
     const handleVisibility = () => {
       if (!document.hidden) return;
-      setTabWarnings((prev) => {
-        const next = prev + 1;
-        if (next >= 2) onDeductPoints(25);
-        return next;
-      });
+
+      // 1. Increment warning count
+      setTabWarnings((prev) => prev + 1);
+
+      // 2. Deduct points (EVERY time, not just after 2nd)
+      onDeductPoints(TAB_SWITCH_PENALTY);
+
+      // 3. Auto-fail current question by marking wrong answer
+      setQuizAnswers((prev) => ({ ...prev, [qIdx]: -1 }));
+
+      // 4. Force-advance to next question
+      if (qIdx < questions.length - 1) {
+        setTimeout(() => setQIdx((prev) => prev + 1), 500);
+      }
+
+      // 5. Show aggressive warning toast
+      setWarningText(`⚠️ Tab switch detected! Question auto-failed. -${TAB_SWITCH_PENALTY} pts deducted.`);
       setWarningBanner(true);
-      window.setTimeout(() => setWarningBanner(false), 3000);
+      window.setTimeout(() => setWarningBanner(false), 4000);
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [onDeductPoints, quizSubmitted, setTabWarnings]);
+  }, [onDeductPoints, qIdx, questions.length, quizSubmitted, setQIdx, setQuizAnswers, setTabWarnings]);
 
-  const submitQuiz = () => {
+  const submitQuiz = async () => {
     const correct = questions.reduce((total, question, index) => total + (quizAnswers[index] === question.ans ? 1 : 0), 0);
     setQuizScore(correct);
     setQuizSubmitted(true);
+    stopCamera();
+
     if (correct >= 7) {
       confetti({ particleCount: 150, spread: 70, colors: ['#A855F7', '#22c55e', '#3B82F6', '#F59E0B'] });
       onMarkComplete(correct);
+
+      // Finalize the session earnings via Supabase RPC
+      if (sessionId) {
+        try {
+          const qMult = getQuizMultiplier(correct);
+          const sMult = getStreakMultiplier(streakDays);
+          const { data: totalPts } = await supabase.rpc('finalize_reading_session', {
+            p_session_id: sessionId,
+            p_quiz_multiplier: qMult,
+            p_streak_multiplier: sMult,
+          });
+
+          if (totalPts && totalPts > earningData.readingPts) {
+            // Add the bonus from multipliers
+            const bonus = totalPts - earningData.readingPts;
+            if (bonus > 0) useUserStore.getState().addPoints(bonus);
+          }
+          setShowEarnings(true);
+        } catch (err) {
+          console.error('[QuizEngine] Finalization failed:', err);
+          setShowEarnings(true); // Still show earnings tab even if persistence fails for UX
+        }
+      } else {
+        setShowEarnings(true);
+      }
     }
   };
 
@@ -143,19 +217,58 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({
     <div className="absolute inset-0 z-[110] overflow-y-auto bg-[rgb(var(--bg-main))] p-4 md:p-6">
       <div className="mx-auto max-w-3xl">
         {warningBanner && (
-          <div className="mb-4 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-black text-red-300">
-            ⚠️ Tab switch detected! -25 pts
+          <div className="mb-4 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-black text-red-300 animate-pulse">
+            {warningText || `⚠️ Tab switch detected! -${TAB_SWITCH_PENALTY} pts`}
           </div>
         )}
 
-        <div className="rounded-[28px] border border-white/10 bg-[rgb(var(--bg-card))] p-6">
+        {/* PROCTOR FEED — Floating Corner */}
+        {!quizSubmitted && (
+          <div className="fixed bottom-6 right-6 z-[150] w-64 shadow-2xl animate-[slide-up-fade_0.5s_ease-out]">
+            <CameraProctor 
+              stream={stream} 
+              error={cameraError} 
+              isLoading={cameraLoading} 
+              onRetry={startCamera} 
+            />
+          </div>
+        )}
+
+        {/* CAMERA ACCESS GATE */}
+        {!stream && !quizSubmitted && !cameraLoading && (
+          <div className="rounded-[28px] border border-white/10 bg-[rgb(var(--bg-card))] p-10 text-center">
+            <div className="mx-auto w-20 h-20 rounded-full bg-brand/10 flex items-center justify-center text-4xl mb-6">📷</div>
+            <h2 className="text-2xl font-black text-white">Camera Access Required</h2>
+            <p className="mt-4 text-gray-400 max-w-sm mx-auto">To ensure the integrity of your session earnings, camera access is required while taking the quiz.</p>
+            {cameraError && <p className="mt-4 text-rose-400 font-bold text-sm bg-rose-400/10 p-3 rounded-xl">{cameraError}</p>}
+            <button 
+              onClick={startCamera}
+              className="mt-8 rounded-2xl bg-brand px-8 py-4 text-sm font-black text-white shadow-lg shadow-brand/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
+            >
+              Enable Camera →
+            </button>
+            <p className="mt-6 text-[10px] font-black uppercase tracking-widest text-gray-500">Live AI Proctoring Active</p>
+          </div>
+        )}
+
+        {(stream || quizSubmitted) && (
+          <div className="rounded-[28px] border border-white/10 bg-[rgb(var(--bg-card))] p-6">
           <div className="flex items-center justify-between gap-4">
             <div className="text-sm font-black text-white">Q{qIdx + 1} of 10</div>
-            <div className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-black text-white">{questionTimer}s</div>
+            <div className="flex items-center gap-3">
+              {tabWarnings > 0 && (
+                <div className="rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 text-xs font-black text-red-400">
+                  ⚠ {tabWarnings} warning{tabWarnings > 1 ? 's' : ''}
+                </div>
+              )}
+              <div className={`rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-black ${questionTimer <= 10 ? 'text-red-400 animate-pulse' : 'text-white'}`}>
+                {questionTimer}s
+              </div>
+            </div>
           </div>
 
           <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/5">
-            <div className={`h-full rounded-full ${questionTimer <= 10 ? 'animate-pulse bg-red-500' : 'bg-gradient-to-r from-yellow-400 to-brand'}`} style={{ width: `${progress}%` }} />
+            <div className={`h-full rounded-full transition-all ${questionTimer <= 10 ? 'animate-pulse bg-red-500' : 'bg-gradient-to-r from-yellow-400 to-brand'}`} style={{ width: `${progress}%` }} />
           </div>
 
           {!quizSubmitted ? (
@@ -191,6 +304,20 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({
               <div className={`mt-3 text-xl font-black ${quizScore >= 7 ? 'text-[#22c55e]' : 'text-red-400'}`}>
                 {quizScore >= 7 ? 'Excellent! You passed 🎉' : 'Need 7/10 to pass'}
               </div>
+
+              {/* Earning Breakdown — only shown after passing */}
+              {showEarnings && quizScore >= 7 && (
+                <EarningBreakdown
+                  readingPts={earningData.readingPts}
+                  verifiedMinutes={earningData.verifiedMinutes}
+                  qualityScore={earningData.qualityScore}
+                  quizScore={quizScore}
+                  quizMultiplier={quizMultiplier}
+                  streakMultiplier={streakMultiplier}
+                  streakDays={streakDays}
+                />
+              )}
+
               <div className="mt-8 flex flex-wrap justify-center gap-3">
                 {quizScore < 7 ? (
                   <>
@@ -210,9 +337,15 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({
             </div>
           )}
 
-          <div className="mt-6 text-xs font-bold text-gray-500">Warnings: {tabWarnings}</div>
+          <div className="mt-6 flex items-center justify-between text-xs font-bold text-gray-500">
+            <span>Warnings: {tabWarnings}</span>
+            {earningData.readingPts > 0 && (
+              <span className="text-emerald-400">Session: +{earningData.readingPts} pts earned</span>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
+  </div>
   );
 };

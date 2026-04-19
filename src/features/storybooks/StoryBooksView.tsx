@@ -1,27 +1,78 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Loader2, BookOpen, Zap } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
 import { useUserStore } from '../../store/userStore';
+import { useReadingTracker } from '../../hooks/useReadingTracker';
+import { useAuth } from '../../hooks/useAuth';
 
-const INITIAL_STORY_BOOKS = [
-  {
-    id: 'book1', title: 'The Tale of the Two Threads', genre: 'Systems', author: 'VPREPARE Original', emoji: '🧵',
-    theme: 'from-[#1a0f0f] to-[#3b1212]', accent: '#ef4444',
-    preview: "A narrative deep dive into Race Conditions, Mutexes, and Deadlocks.",
-    content: `Once upon a time in the kingdom of Logic Board, two threads, Alice and Bob, shared a single bank account variable. They both tried to withdraw money at the exact same millisecond.\n\nWithout a Lock (Mutex) to guard the critical section, Alice read the balance as $100, and so did Bob. They both withdrew $100, leaving the bank short by $100. This is the fabled Race Condition.\n\nTo solve this, the wise Architect introduced a Mutex. Now, when Alice enters the vault, she locks the door. Bob must wait outside until Alice is done. Thus, the integrity of the data was preserved... but the kingdom had to be wary of the dreaded Deadlock — when two threads each hold a lock the other needs, staring at each other for eternity.`
-  },
-  {
-    id: 'book2', title: 'O(N): The Journey of Linear Time', genre: 'Algorithms', author: 'VPREPARE Original', emoji: '⏳',
-    theme: 'from-[#1f2937] to-[#111827]', accent: '#f59e0b',
-    preview: "How an algorithm learns to survive the scaling of Big O notation.",
-    content: `Big O notation is the ultimate judge of an algorithm's survival in the wild. Imagine searching for a specific book in an unsorted library.\n\nIn an O(N) linear search, you must check every single book. If the library has 100 books, it takes 100 steps. If it has 1,000,000 books, it takes 1,000,000 steps. It scales linearly. But what if the library was sorted?\n\nYou could use a Binary Search! You check the middle book, decide if your target is in the left or right half, and discard the rest. This is O(log N). From 1,000,000 books, it takes barely 20 steps to find your target. Efficiency is magic.`
-  }
+// Theme helpers
+const STORY_THEMES = [
+  { theme: 'from-[#1a0f0f] to-[#3b1212]', accent: '#ef4444', emoji: '🧵' },
+  { theme: 'from-[#1f2937] to-[#111827]', accent: '#f59e0b', emoji: '⏳' },
+  { theme: 'from-[#0a192f] to-[#112240]', accent: '#64ffda', emoji: '🧠' },
+  { theme: 'from-[#0f172a] to-[#1e293b]', accent: '#38bdf8', emoji: '🧬' },
 ];
 
 export const StoryBooksView: React.FC = () => {
   const { addNotification } = useUserStore();
+  const { user } = useAuth();
 
   const [mode, setMode] = useState<'reader' | 'writer'>('reader');
-  const [readingCourse, setReadingCourse] = useState<typeof INITIAL_STORY_BOOKS[0] | null>(null);
-  const [library, setLibrary] = useState(INITIAL_STORY_BOOKS);
+  const [readingCourse, setReadingCourse] = useState<any | null>(null);
+  const [library, setLibrary] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [readingSessionId, setReadingSessionId] = useState<string | null>(null);
+
+  // ── EARNING TRACKER ──
+  const tracker = useReadingTracker(readingSessionId);
+
+  useEffect(() => {
+    if (readingCourse && user) {
+      // Create a temporary session ID for the story reading
+      setReadingSessionId(`story_${readingCourse.id}_${Date.now()}`);
+    } else {
+      setReadingSessionId(null);
+    }
+  }, [readingCourse, user]);
+
+  useEffect(() => {
+    if (readingSessionId) {
+      tracker.startTracking();
+    }
+    return () => tracker.stopTracking();
+  }, [readingSessionId]);
+
+  useEffect(() => {
+    fetchStories();
+
+    // ── REAL-TIME SYNC ──────────────────────────────────────
+    const storyChannel = supabase.channel('realtime:stories')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'stories' },
+        (payload) => {
+          setLibrary(prev => [payload.new, ...prev]);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(storyChannel);
+    };
+  }, []);
+
+  const fetchStories = async () => {
+    setIsLoading(true);
+    const { data, error } = await supabase
+      .from('stories')
+      .select('*')
+      .order('created_at', { ascending: false });
+    
+    if (!error && data) {
+      setLibrary(data);
+    }
+    setIsLoading(false);
+  };
 
   // Writer State
   const [draftTitle, setDraftTitle] = useState('');
@@ -43,39 +94,69 @@ export const StoryBooksView: React.FC = () => {
     }
   };
 
-  const handleVerificationSubmit = () => {
-    if (!verifyEmail || !verifyReason) {
+  const handleVerificationSubmit = async () => {
+    if (!verifyEmail || !verifyReason || !user) {
       addNotification({ title: 'Missing Info', message: 'Please fill in your email and reason to apply.', type: 'warning' });
       return;
     }
-    // Simulate verification approval for demo
+    
     setVerificationSubmitted(true);
-    setTimeout(() => {
-      setIsVerifiedAuthor(true);
-      setShowVerificationModal(false);
+    
+    try {
+      const { error } = await supabase.from('author_applications').insert({
+        user_id: user.id,
+        email: verifyEmail,
+        reason: verifyReason
+      });
+
+      if (error) throw error;
+
+      setTimeout(() => {
+        setIsVerifiedAuthor(false); // They stay unverified until admin approves
+        setShowVerificationModal(false);
+        setVerificationSubmitted(false);
+        addNotification({ 
+          title: '✅ Application Submitted', 
+          message: 'Your author application has been sent for review. We will notify you once approved.', 
+          type: 'success' 
+        });
+      }, 1500);
+    } catch (err: any) {
+      addNotification({ title: 'Submission Failed', message: err.message, type: 'error' });
       setVerificationSubmitted(false);
-      setMode('writer');
-      addNotification({ title: '✅ Author Verified', message: 'Welcome to the Author Studio! You can now create and publish stories.', type: 'success' });
-    }, 2000);
+    }
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!draftTitle || !draftStory) {
       addNotification({ title: 'Missing Info', message: 'A story needs a title and content.', type: 'warning' });
       return;
     }
-    const newDoc = {
-      id: `custom-${Date.now()}`,
-      title: draftTitle,
-      genre: draftGenre,
-      author: 'You (Verified Author)',
-      emoji: '📝',
-      theme: 'from-[#0a192f] to-[#112240]',
-      accent: '#64ffda',
-      preview: draftStory.substring(0, 100) + '...',
-      content: draftStory
-    };
-    setLibrary([newDoc, ...library]);
+
+    const themeIdx = Math.floor(Math.random() * STORY_THEMES.length);
+    const selectedTheme = STORY_THEMES[themeIdx];
+
+    const { data, error } = await supabase
+      .from('stories')
+      .insert([{
+        title: draftTitle,
+        genre: draftGenre,
+        content: draftStory,
+        preview: draftStory.substring(0, 100) + '...',
+        author: 'Verified Author',
+        emoji: selectedTheme.emoji,
+        theme_gradient: selectedTheme.theme,
+        accent_color: selectedTheme.accent
+      }])
+      .select()
+      .single();
+
+    if (error) {
+      addNotification({ title: 'Publish Failed', message: error.message, type: 'error' });
+      return;
+    }
+
+    setLibrary([data, ...library]);
     addNotification({ title: 'Published!', message: 'Your story has been published to Story Books.', type: 'success' });
     setDraftTitle('');
     setDraftStory('');
@@ -226,21 +307,35 @@ export const StoryBooksView: React.FC = () => {
       {/* ── READER GRID — pure reading only, no edit/upload UI ── */}
       {mode === 'reader' && !readingCourse && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-[fade-in_0.3s_ease-out]">
-          {library.map((book) => (
-            <div 
-              key={book.id} 
-              onClick={() => setReadingCourse(book)}
-              className="group cursor-pointer bg-[rgb(var(--bg-card))] border border-white/5 hover:border-white/20 rounded-[2rem] p-6 hover:-translate-y-2 transition-all duration-500 shadow-xl overflow-hidden relative flex flex-col"
-            >
-              <div className={`absolute inset-0 bg-gradient-to-br ${book.theme} opacity-30 group-hover:opacity-60 transition-opacity duration-700`} />
+          {isLoading ? (
+            <div className="col-span-full py-20 flex flex-col items-center justify-center gap-4 text-gray-500">
+              <Loader2 className="w-8 h-8 animate-spin" />
+              <p className="text-[10px] font-black uppercase tracking-widest">Entering Library...</p>
+            </div>
+          ) : library.length === 0 ? (
+            <div className="col-span-full py-20 flex flex-col items-center justify-center gap-4 text-gray-500">
+              <BookOpen className="w-8 h-8 opacity-20" />
+              <p className="text-[10px] font-black uppercase tracking-widest">Library is empty</p>
+            </div>
+          ) : (
+            library.map((book: any) => (
+              <div 
+                key={book.id} 
+                onClick={() => setReadingCourse(book)}
+                className="group cursor-pointer bg-[rgb(var(--bg-card))] border border-white/5 hover:border-white/20 rounded-[3rem] p-8 hover:-translate-y-2 transition-all duration-500 shadow-xl overflow-hidden relative flex flex-col"
+              >
+              <div 
+                className={`absolute inset-0 bg-gradient-to-br transition-opacity duration-700 opacity-20 group-hover:opacity-40`}
+                style={{ background: `linear-gradient(to bottom right, ${book.theme_gradient || 'from-gray-900 to-black'})` }}
+              />
               
               <div className="relative z-10 flex flex-col h-full">
                 <div className="flex justify-between items-start mb-4">
                   <div className="w-14 h-14 rounded-2xl bg-black/40 backdrop-blur-md flex items-center justify-center text-3xl border border-white/10 shadow-inner group-hover:scale-110 transition-transform">
-                    {book.emoji}
+                     {book.emoji || '📖'}
                   </div>
                   <span className="text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full border bg-black/50 backdrop-blur-md" 
-                    style={{ borderColor: `${book.accent}40`, color: book.accent }}>
+                    style={{ borderColor: `${book.accent_color || '#fff'}40`, color: book.accent_color || '#fff' }}>
                     {book.genre}
                   </span>
                 </div>
@@ -258,7 +353,8 @@ export const StoryBooksView: React.FC = () => {
                 </div>
               </div>
             </div>
-          ))}
+            ))
+          )}
         </div>
       )}
 
@@ -274,7 +370,19 @@ export const StoryBooksView: React.FC = () => {
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
               Back
             </button>
-            <span className="text-[10px] font-black uppercase tracking-widest text-brand">{readingCourse.genre}</span>
+
+            {/* LIVE EARNING HUD */}
+            <div className="flex items-center gap-4 bg-emerald-500/10 border border-emerald-500/20 px-4 py-2 rounded-2xl">
+               <div className="flex flex-col items-end">
+                  <p className="text-[8px] font-black text-emerald-500/60 uppercase tracking-widest">Studying Narrative</p>
+                  <p className="text-xs font-black text-emerald-400">+{tracker.readingPts} PTS</p>
+               </div>
+               <div className="w-8 h-8 rounded-xl bg-emerald-500/20 flex items-center justify-center">
+                  <Zap className="w-4 h-4 text-emerald-400 fill-emerald-400" />
+               </div>
+            </div>
+
+            <span className="hidden md:block text-[10px] font-black uppercase tracking-widest text-brand">{readingCourse.genre}</span>
           </div>
 
           <div className="flex-1 overflow-y-auto p-8 lg:p-16 flex justify-center">

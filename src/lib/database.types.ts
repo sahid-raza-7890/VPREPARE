@@ -26,6 +26,9 @@ export interface Database {
           kyc_phone: string | null;
           display_name: string | null;
           total_study_time: number;
+          extended_profile: Json;
+          app_settings: Json;
+          role: 'student' | 'admin';
           created_at: string;
           updated_at: string;
         };
@@ -45,6 +48,9 @@ export interface Database {
           kyc_phone?: string | null;
           display_name?: string | null;
           total_study_time?: number;
+          extended_profile?: Json;
+          app_settings?: Json;
+          role?: 'student' | 'admin';
           created_at?: string;
           updated_at?: string;
         };
@@ -64,6 +70,9 @@ export interface Database {
           kyc_phone?: string | null;
           display_name?: string | null;
           total_study_time?: number;
+          extended_profile?: Json;
+          app_settings?: Json;
+          role?: 'student' | 'admin';
           updated_at?: string;
         };
       };
@@ -156,6 +165,50 @@ export interface Database {
           estimated_time?: number;
         };
       };
+      reading_pings: {
+        Row: {
+          id: string;
+          session_id: string;
+          user_id: string;
+          pinged_at: string;
+          quality_score: number;
+          camera_ok: boolean;
+          scroll_ok: boolean;
+          tab_ok: boolean;
+          activity_ok: boolean;
+          time_ok: boolean;
+          pts_awarded: number;
+          verified: boolean;
+        };
+        Insert: {
+          id?: string;
+          session_id: string;
+          user_id: string;
+          pinged_at?: string;
+          quality_score?: number;
+          camera_ok?: boolean;
+          scroll_ok?: boolean;
+          tab_ok?: boolean;
+          activity_ok?: boolean;
+          time_ok?: boolean;
+          pts_awarded?: number;
+          verified?: boolean;
+        };
+        Update: {
+          id?: string;
+          session_id?: string;
+          user_id?: string;
+          pinged_at?: string;
+          quality_score?: number;
+          camera_ok?: boolean;
+          scroll_ok?: boolean;
+          tab_ok?: boolean;
+          activity_ok?: boolean;
+          time_ok?: boolean;
+          pts_awarded?: number;
+          verified?: boolean;
+        };
+      };
       study_sessions: {
         Row: {
           id: string;
@@ -179,6 +232,14 @@ export interface Database {
           lesson_id: string | null;
           lesson_name: string | null;
           completed: boolean;
+          verified_minutes: number;
+          quality_score: number;
+          reading_pts: number;
+          quiz_multiplier: number;
+          streak_multiplier: number;
+          total_pts: number;
+          ping_count: number;
+          last_ping_at: string | null;
           created_at: string;
         };
         Insert: {
@@ -203,6 +264,14 @@ export interface Database {
           lesson_id?: string | null;
           lesson_name?: string | null;
           completed?: boolean;
+          verified_minutes?: number;
+          quality_score?: number;
+          reading_pts?: number;
+          quiz_multiplier?: number;
+          streak_multiplier?: number;
+          total_pts?: number;
+          ping_count?: number;
+          last_ping_at?: string | null;
           created_at?: string;
         };
         Update: {
@@ -226,6 +295,14 @@ export interface Database {
           lesson_id?: string | null;
           lesson_name?: string | null;
           completed?: boolean;
+          verified_minutes?: number;
+          quality_score?: number;
+          reading_pts?: number;
+          quiz_multiplier?: number;
+          streak_multiplier?: number;
+          total_pts?: number;
+          ping_count?: number;
+          last_ping_at?: string | null;
         };
       };
       questions: {
@@ -416,6 +493,93 @@ export interface Database {
           ad_type?: 'mandatory' | 'rewarded';
           viewed_at?: string;
           pts_earned?: number;
+        };
+      };
+      subjects: {
+        Row: {
+          id: string;
+          name: string;
+          domain: string;
+          emoji: string | null;
+          color: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          domain: string;
+          emoji?: string | null;
+          color?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          domain?: string;
+          emoji?: string | null;
+          color?: string | null;
+        };
+      };
+      stories: {
+        Row: {
+          id: string;
+          title: string;
+          genre: string;
+          content: string;
+          preview: string | null;
+          emoji: string | null;
+          accent_color: string | null;
+          theme_gradient: string | null;
+          author: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          genre: string;
+          content: string;
+          preview?: string | null;
+          emoji?: string | null;
+          accent_color?: string | null;
+          theme_gradient?: string | null;
+          author?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          title?: string;
+          genre?: string;
+          content?: string;
+          preview?: string | null;
+          emoji?: string | null;
+          accent_color?: string | null;
+          theme_gradient?: string | null;
+          author?: string | null;
+        };
+      };
+      author_applications: {
+        Row: {
+          id: string;
+          user_id: string;
+          email: string;
+          reason: string;
+          status: 'pending' | 'approved' | 'rejected';
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          email: string;
+          reason: string;
+          status?: 'pending' | 'approved' | 'rejected';
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          email?: string;
+          reason?: string;
+          status?: 'pending' | 'approved' | 'rejected';
         };
       };
     };

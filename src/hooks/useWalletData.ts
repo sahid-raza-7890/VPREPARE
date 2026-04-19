@@ -46,7 +46,11 @@ export function useWalletData() {
       setWallet(payload);
       setError(null);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : 'Failed to load wallet.');
+      const msg = nextError instanceof Error ? nextError.message : 'Failed to load wallet.';
+      // Don't surface connection/schema errors — wallet just shows 0
+      if (!msg.includes('schema cache') && !msg.includes('Failed to fetch') && !msg.includes('PGRST205')) {
+        setError(msg);
+      }
     } finally {
       setIsLoading(false);
     }

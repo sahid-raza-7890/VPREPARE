@@ -48,6 +48,11 @@ export function useDashboardData() {
           .gt('points', 0)
           .gte('created_at', startOfDay(new Date(Date.now() - 6 * 86400000)).toISOString());
 
+        // Silently ignore schema-cache / table-not-found errors
+        const txRows = (transactionsQuery.error?.message?.includes('schema cache') || transactionsQuery.error?.code === 'PGRST205')
+          ? []
+          : (transactionsQuery.data ?? []);
+
         const baseDates = Array.from({ length: 7 }, (_, index) => {
           const date = startOfDay(new Date(Date.now() - (6 - index) * 86400000));
           return {
@@ -58,7 +63,7 @@ export function useDashboardData() {
           };
         });
 
-        for (const tx of transactionsQuery.data ?? []) {
+        for (const tx of txRows) {
           const key = tx.created_at.slice(0, 10);
           const bucket = baseDates.find((item) => item.key === key);
           if (bucket) {
@@ -69,12 +74,21 @@ export function useDashboardData() {
 
         nextWeeklyPoints = baseDates;
 
-        const lai = await apiRequest<{ overall: number; history: DashboardData['laiHistory'] }>('/api/study/lai');
+        // Try backend LAI, but don't crash if it's unavailable
+        let overallLai = 0;
+        let laiHistory: DashboardData['laiHistory'] = [];
+        try {
+          const lai = await apiRequest<{ overall: number; history: DashboardData['laiHistory'] }>('/api/study/lai');
+          overallLai = lai.overall;
+          laiHistory = lai.history;
+        } catch {
+          // Backend not reachable — show zero LAI, no crash
+        }
 
         if (!ignore) {
           setData({
-            overallLai: lai.overall,
-            laiHistory: lai.history,
+            overallLai,
+            laiHistory,
             weeklyPoints: nextWeeklyPoints,
           });
           setError(null);
@@ -85,7 +99,11 @@ export function useDashboardData() {
             ...current,
             weeklyPoints: nextWeeklyPoints.length ? nextWeeklyPoints : current.weeklyPoints,
           }));
-          setError(nextError instanceof Error ? nextError.message : 'Failed to load dashboard data.');
+          const msg = nextError instanceof Error ? nextError.message : 'Failed to load dashboard data.';
+          // Don't surface schema cache errors to users
+          if (!msg.includes('schema cache') && !msg.includes('PGRST205')) {
+            setError(msg);
+          }
         }
       } finally {
         if (!ignore) setIsLoading(false);
