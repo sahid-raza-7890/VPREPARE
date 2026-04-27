@@ -1,4 +1,7 @@
 import { geminiModel } from '../config/gemini.mjs';
+import { generateAI } from '../services/aiOrchestrator.mjs';
+
+let isGenerating = false;
 
 /**
  * AI Creator Backend Service
@@ -281,18 +284,27 @@ Where X = estimated reading time in minutes.
      * POST /api/creator/generate-unit
      */
     app.post('/api/creator/generate-unit', authGuard, async (req, res) => {
+        if (isGenerating) {
+            return res.status(429).json({ error: "Another generation is in progress. Please wait." });
+        }
+        
+        isGenerating = true;
+
         const { course_id, unit_number, topics_json, source_material } = req.body;
         const user_id = req.user.id;
 
-        if (!course_id || !unit_number) {
-            return res.status(400).json({ error: 'Missing course_id or unit_number' });
-        }
-
         try {
+            if (!course_id || !unit_number) {
+                return res.status(400).json({ error: 'Missing course_id or unit_number' });
+            }
+
             const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user_id).single();
             if (profile?.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
 
             console.log(`🏭 Factory: Starting generation for Unit ${unit_number} (Course: ${course_id})...`);
+            
+            // Mark unit as generating
+            await supabaseAdmin.from('units').update({ status: 'generating' }).eq('course_id', course_id).eq('unit_number', unit_number);
 
             // 1. Generate Markdown Content
             const contentPrompt = `
@@ -335,9 +347,7 @@ At the VERY END append:
 Where X = estimated reading time in minutes.
             `;
 
-
-            const contentResult = await withRetry(() => model.generateContent(contentPrompt));
-            const contentRaw = (await contentResult.response).text().trim();
+            const contentRaw = await generateAI(contentPrompt);
             
             // 🔍 Extract reading time
             const minutesMatch = contentRaw.match(/\[MINUTES:\s*(\d+)\]/i);
@@ -350,7 +360,7 @@ Where X = estimated reading time in minutes.
               console.warn("⚠️ Weak content generated, retrying or flagged for review...");
             }
 
-            console.log(`🧠 Factory: Gemini content & time (${estimatedMinutes}m) generated for Unit ${unit_number}.`);
+            console.log(`🧠 Factory: AI content & time (${estimatedMinutes}m) generated for Unit ${unit_number}.`);
 
             // 2. Generate Quiz (5-10 MCQs)
             const quizPrompt = `
@@ -375,8 +385,7 @@ Where X = estimated reading time in minutes.
                 - No markdown.
             `;
 
-            const quizResult = await withRetry(() => model.generateContent(quizPrompt));
-            const quizText = (await quizResult.response).text().trim();
+            const quizText = await generateAI(quizPrompt);
             
             let quizJson;
             try {
@@ -407,7 +416,7 @@ Where X = estimated reading time in minutes.
             res.json({ success: true });
 
         } catch (err) {
-            console.error(`❌ Factory Error (Unit ${unit_number}):`, err);
+            console.error(`❌ Factory Error (Unit ${unit_number}):`, err.message);
 
             // Mark unit as failed in DB
             await supabaseAdmin
@@ -416,28 +425,9 @@ Where X = estimated reading time in minutes.
                 .eq('course_id', course_id)
                 .eq('unit_number', unit_number);
 
-            // 🔥 QUOTA EXHAUSTION DETECTION
-            const isQuota = err.isQuotaExhausted 
-                || err?.status === 429 
-                || err?.message?.includes('429') 
-                || err?.message?.includes('RESOURCE_EXHAUSTED')
-                || err?.message?.includes('quota');
-
-            if (isQuota) {
-                console.error("🔥 QUOTA EXHAUSTED — PAUSING PIPELINE");
-                await supabaseAdmin
-                    .from('courses')
-                    .update({ generation_status: 'paused_quota' })
-                    .eq('id', course_id);
-
-                return res.status(429).json({ 
-                    error: "Quota exceeded",
-                    quota_exhausted: true,
-                    message: "Daily Gemini limit reached. Pipeline paused. Try again tomorrow or retry failed units later." 
-                });
-            }
-
             res.status(500).json({ error: "Unit generation failed", details: err.message });
+        } finally {
+            isGenerating = false;
         }
     });
 

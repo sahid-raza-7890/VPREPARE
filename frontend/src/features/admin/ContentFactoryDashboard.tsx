@@ -22,7 +22,7 @@ interface ContentFactoryDashboardProps {
   onReview?: (courseId: string) => void;
 }
 
-const COOLDOWN_SECONDS = 35;
+
 
 const getApiUrl = () => 
   window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
@@ -122,101 +122,89 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
     const unitsToProcess = targetUnits || units;
     if (unitsToProcess.length === 0) return;
 
-    console.log(`🚀 Factory ignition! Processing ${unitsToProcess.length} units with ${COOLDOWN_SECONDS}s cooldown.`);
+    console.log(`🚀 Factory ignition! Processing ${unitsToProcess.length} units with 5s cooldown.`);
     setIsProcessing(true);
     setPipelineStatus('running');
     setQuotaMessage(null);
 
     const apiUrl = getApiUrl();
     const { data: { session } } = await supabase.auth.getSession();
-    let quotaHit = false;
 
-    for (let i = 0; i < unitsToProcess.length; i++) {
-      const unit = unitsToProcess[i];
+    try {
+        for (let i = 0; i < unitsToProcess.length; i++) {
+          const unit = unitsToProcess[i];
 
-      // Skip already generated units (unless this is a targeted retry/reset)
-      if (!targetUnits && unit.status === 'generated') continue;
+          // Skip already generated units (unless this is a targeted retry/reset)
+          if (!targetUnits && unit.status === 'generated') continue;
 
-      setCurrentUnitIndex(i);
+          setCurrentUnitIndex(i);
 
-      // Update Local UI to 'generating'
-      setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'generating' } : u));
+          // Update Local UI to 'generating'
+          setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'generating' } : u));
 
-      try {
-        console.log(`➡️ Processing unit: ${unit.title} (${unit.unit_number})`);
+          try {
+            console.log(`➡️ Processing unit: ${unit.title} (${unit.unit_number})`);
 
-        const response = await fetch(`${apiUrl}/api/creator/generate-unit`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session?.access_token}`
-          },
-          body: JSON.stringify({
-            course_id: activeCourseId,
-            unit_number: unit.unit_number,
-            topics_json: unit.topics_json,
-            source_material: sourceMaterial
-          })
+            const response = await fetch(`${apiUrl}/api/creator/generate-unit`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${session?.access_token}`
+              },
+              body: JSON.stringify({
+                course_id: activeCourseId,
+                unit_number: unit.unit_number,
+                topics_json: unit.topics_json,
+                source_material: sourceMaterial
+              })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+              throw new Error(data.error || 'Unit generation failed');
+            }
+            
+            console.log(`✅ Completed unit: ${unit.title}`);
+            setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'generated' } : u));
+
+          } catch (err: any) {
+            console.error(`❌ Failed unit: ${unit.title}:`, err.message);
+            setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'failed' } : u));
+          }
+
+          // ⏳ SMALL DELAY between units to prevent burst rate limits
+          if (i < unitsToProcess.length - 1) {
+            setPipelineStatus('cooldown');
+            console.log(`⏳ Cooling down for 5s...`);
+            
+            for (let sec = 5; sec > 0; sec--) {
+              setCooldownRemaining(sec);
+              await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+            setCooldownRemaining(0);
+            setPipelineStatus('running');
+          }
+        }
+
+        // Determine final status
+        setUnits(prev => {
+          const finalStatus = computeFinalStatus(prev);
+          setPipelineStatus(finalStatus);
+
+          const genStatus = finalStatus === 'completed' ? 'completed' 
+            : finalStatus === 'partial' ? 'partial' 
+            : 'failed';
+          
+          supabase.from('courses').update({ generation_status: genStatus }).eq('id', activeCourseId);
+          console.log(`🏁 Factory cycle complete. Status: ${finalStatus}`);
+
+          return prev;
         });
 
-        // 🔥 QUOTA DETECTION — STOP THE LOOP
-        if (response.status === 429) {
-          const errorData = await response.json();
-          console.error("🔥 QUOTA EXHAUSTED — STOPPING PIPELINE");
-          setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'failed' } : u));
-          setPipelineStatus('paused_quota');
-          setQuotaMessage(errorData.message || "Daily Gemini limit reached. Try again tomorrow.");
-          quotaHit = true;
-          break; // ⛔ STOP — do NOT continue to next unit
-        }
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.error || 'Unit generation failed');
-        }
-        
-        console.log(`✅ Completed unit: ${unit.title}`);
-        setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'generated' } : u));
-
-      } catch (err: any) {
-        console.error(`❌ Failed unit: ${unit.title}:`, err.message);
-        setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'failed' } : u));
-        // Continue to next unit (partial success)
-      }
-
-      // ⏳ HARD COOLDOWN between units (skip for last unit & quota breaks)
-      if (!quotaHit && i < unitsToProcess.length - 1) {
-        setPipelineStatus('cooldown');
-        console.log(`⏳ Cooling down for ${COOLDOWN_SECONDS}s to respect rate limits...`);
-        
-        for (let sec = COOLDOWN_SECONDS; sec > 0; sec--) {
-          setCooldownRemaining(sec);
-          await new Promise(resolve => setTimeout(resolve, 1000));
-        }
-        setCooldownRemaining(0);
-        setPipelineStatus('running');
-      }
+    } finally {
+        setIsProcessing(false);
     }
-
-    // Determine final status
-    if (!quotaHit) {
-      // Use a callback to read the latest state
-      setUnits(prev => {
-        const finalStatus = computeFinalStatus(prev);
-        setPipelineStatus(finalStatus);
-
-        const genStatus = finalStatus === 'completed' ? 'completed' 
-          : finalStatus === 'partial' ? 'partial' 
-          : 'failed';
-        
-        supabase.from('courses').update({ generation_status: genStatus }).eq('id', activeCourseId);
-        console.log(`🏁 Factory cycle complete. Status: ${finalStatus}`);
-
-        return prev;
-      });
-    }
-
-    setIsProcessing(false);
   };
 
   // 3. Generate Single Unit (FREE TIER FRIENDLY)
@@ -355,7 +343,7 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
             <h2 className="text-2xl font-black text-white tracking-tighter">Granular Factory <span className="text-brand text-xs uppercase ml-2 tracking-widest px-2 py-0.5 bg-brand/10 border border-brand/20 rounded-md">V2 Engine</span></h2>
           </div>
           <p className="text-gray-500 text-sm max-w-md leading-relaxed">
-            Generating high-fidelity content unit-by-unit with {COOLDOWN_SECONDS}s cooldown for free-tier safety.
+            Generating high-fidelity content unit-by-unit with 5s cooldown for free-tier safety.
           </p>
         </div>
 
@@ -487,7 +475,7 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
             {[
               { label: 'Completed', val: `${completedCount}/${units.length}` },
               { label: 'Failed', val: String(failedCount) },
-              { label: 'Cooldown', val: `${COOLDOWN_SECONDS}s` },
+              { label: 'Cooldown', val: `5s` },
               { label: 'Pipeline', val: 'Sequential' }
             ].map((stat, i) => (
               <div key={i} className="text-center">
