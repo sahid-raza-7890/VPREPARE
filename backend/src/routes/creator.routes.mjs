@@ -1,8 +1,6 @@
 import { geminiModel } from '../config/gemini.mjs';
 import { generateAI } from '../services/aiOrchestrator.mjs';
 
-let isGenerating = false;
-
 /**
  * AI Creator Backend Service
  * Core pipeline for generating course modules and questions with resilience
@@ -284,12 +282,6 @@ Where X = estimated reading time in minutes.
      * POST /api/creator/generate-unit
      */
     app.post('/api/creator/generate-unit', authGuard, async (req, res) => {
-        if (isGenerating) {
-            return res.status(429).json({ error: "Another generation is in progress. Please wait." });
-        }
-        
-        isGenerating = true;
-
         const { course_id, unit_number, topics_json, source_material } = req.body;
         const user_id = req.user.id;
 
@@ -301,12 +293,32 @@ Where X = estimated reading time in minutes.
             const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user_id).single();
             if (profile?.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
 
-            console.log(`🏭 Factory: Starting generation for Unit ${unit_number} (Course: ${course_id})...`);
+            // 🛑 1. DB-Based Concurrency Lock
+            const { data: course, error: courseErr } = await supabaseAdmin
+                .from("courses")
+                .select("generation_status")
+                .eq("id", course_id)
+                .single();
+
+            if (courseErr) throw courseErr;
+
+            if (course.generation_status === "processing") {
+                return res.status(429).json({ error: "Another generation is in progress. Please wait." });
+            }
+
+            // Lock it
+            await supabaseAdmin
+                .from("courses")
+                .update({ generation_status: "processing" })
+                .eq("id", course_id);
+
+            const unitContext = `Unit ${unit_number}`;
+            console.log(`[Factory] ${unitContext} START (Course: ${course_id})`);
             
             // Mark unit as generating
             await supabaseAdmin.from('units').update({ status: 'generating' }).eq('course_id', course_id).eq('unit_number', unit_number);
 
-            // 1. Generate Markdown Content
+            // 2. Generate Markdown Content
             const contentPrompt = `
 You are a senior software engineering professor writing a high-quality textbook.
 
@@ -347,7 +359,7 @@ At the VERY END append:
 Where X = estimated reading time in minutes.
             `;
 
-            const contentRaw = await generateAI(contentPrompt);
+            const contentRaw = await generateAI(contentPrompt, `${unitContext} - Content`);
             
             // 🔍 Extract reading time
             const minutesMatch = contentRaw.match(/\[MINUTES:\s*(\d+)\]/i);
@@ -357,12 +369,12 @@ Where X = estimated reading time in minutes.
             const content = contentRaw.replace(/\[MINUTES:\s*\d+\]/gi, '').trim();
             
             if (content.length < 1000) {
-              console.warn("⚠️ Weak content generated, retrying or flagged for review...");
+              console.warn(`[Factory] ${unitContext} ⚠️ Weak content generated, retrying or flagged for review...`);
             }
 
-            console.log(`🧠 Factory: AI content & time (${estimatedMinutes}m) generated for Unit ${unit_number}.`);
+            console.log(`[Factory] ${unitContext} 🧠 Content & time (${estimatedMinutes}m) generated.`);
 
-            // 2. Generate Quiz (5-10 MCQs)
+            // 3. Generate Quiz (5-10 MCQs)
             const quizPrompt = `
                 Generate 5-10 multiple choice questions based ONLY on the following content.
 
@@ -385,18 +397,18 @@ Where X = estimated reading time in minutes.
                 - No markdown.
             `;
 
-            const quizText = await generateAI(quizPrompt);
+            const quizText = await generateAI(quizPrompt, `${unitContext} - Quiz`);
             
             let quizJson;
             try {
                 const jsonMatch = quizText.match(/\[[\s\S]*\]/);
                 quizJson = JSON.parse(jsonMatch ? jsonMatch[0] : quizText);
             } catch (e) {
-                console.error(`❌ Factory: JSON Parse error for Unit ${unit_number} quiz:`, e.message);
+                console.error(`[Factory] ${unitContext} ❌ JSON Parse error for quiz:`, e.message);
                 quizJson = []; // Fallback to empty array
             }
 
-            // 3. Save to DB
+            // 4. Save to DB
             const { error: dbError } = await supabaseAdmin
                 .from('units')
                 .update({
@@ -410,24 +422,30 @@ Where X = estimated reading time in minutes.
 
             if (dbError) throw dbError;
 
-            console.log(`💾 Factory: Database updated for Unit ${unit_number}.`);
-            console.log(`✅ Factory: Unit ${unit_number} completed successfully.`);
+            console.log(`[Factory] ${unitContext} 💾 Database updated.`);
+            console.log(`[Factory] ${unitContext} DONE`);
 
             res.json({ success: true });
 
         } catch (err) {
-            console.error(`❌ Factory Error (Unit ${unit_number}):`, err.message);
+            console.error(`[Factory] Unit ${req.body.unit_number} ❌ Error:`, err.message);
 
             // Mark unit as failed in DB
             await supabaseAdmin
                 .from('units')
                 .update({ status: 'failed' })
-                .eq('course_id', course_id)
-                .eq('unit_number', unit_number);
+                .eq('course_id', req.body.course_id)
+                .eq('unit_number', req.body.unit_number);
 
             res.status(500).json({ error: "Unit generation failed", details: err.message });
         } finally {
-            isGenerating = false;
+            // 🔓 Release DB Lock
+            if (req.body.course_id) {
+                 await supabaseAdmin
+                    .from("courses")
+                    .update({ generation_status: "running" }) // Switch back to 'running' so loop can continue
+                    .eq("id", req.body.course_id);
+            }
         }
     });
 

@@ -1,7 +1,7 @@
 import fetch from 'node-fetch';
 import { geminiModel } from '../config/gemini.mjs';
 
-let geminiAvailable = true;
+let geminiDisabledUntil = null;
 
 // ===== PROVIDER 1: GEMINI =====
 async function generateWithGemini(prompt) {
@@ -82,13 +82,15 @@ async function generateWithOllama(prompt) {
 }
 
 // ===== MASTER ORCHESTRATOR =====
-export async function generateAI(prompt) {
+export async function generateAI(prompt, unitContext = 'System') {
   const providers = [];
+  const canUseGemini = !geminiDisabledUntil || Date.now() > geminiDisabledUntil;
 
-  if (geminiAvailable) {
+  if (canUseGemini) {
     providers.push({ name: "Gemini", fn: generateWithGemini });
   } else {
-    console.warn("⚠️ Gemini is currently disabled due to rate limiting. Skipping to fallback providers.");
+    const remainingMins = Math.ceil((geminiDisabledUntil - Date.now()) / 60000);
+    console.warn(`[Factory] [${unitContext}] ⚠️ Gemini is in cooldown for ${remainingMins}m. Using fallback.`);
   }
 
   providers.push({ name: "OpenRouter", fn: generateWithOpenRouter });
@@ -96,19 +98,19 @@ export async function generateAI(prompt) {
 
   for (const provider of providers) {
     try {
-      console.log(`⚡ Orchestrator: Trying ${provider.name}...`);
+      console.log(`[Factory] [${unitContext}] ⚡ Provider: ${provider.name} (Attempting)`);
       const result = await provider.fn(prompt);
 
       if (result) {
-        console.log(`✅ Orchestrator: Success via ${provider.name}`);
+        console.log(`[Factory] [${unitContext}] ✅ Provider: ${provider.name} (Success)`);
         return result;
       }
     } catch (err) {
-      console.warn(`❌ Orchestrator: ${provider.name} failed:`, err.message);
+      console.warn(`[Factory] [${unitContext}] ❌ Provider: ${provider.name} (Failed): ${err.message}`);
       
       if (err.message === "RATE_LIMITED" && provider.name === "Gemini") {
-        console.error("🔥 GEMINI QUOTA EXHAUSTED: Disabling Gemini for the rest of the session.");
-        geminiAvailable = false; 
+        console.error(`[Factory] [${unitContext}] 🔥 GEMINI QUOTA EXHAUSTED: Disabling Gemini for 1 hour.`);
+        geminiDisabledUntil = Date.now() + 60 * 60 * 1000; // 1 hour cooldown
       }
     }
   }

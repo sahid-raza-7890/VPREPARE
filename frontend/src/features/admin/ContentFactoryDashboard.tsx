@@ -73,9 +73,13 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
 
         if (courseData) {
           setSourceMaterial(courseData.source_material || '');
-          if (courseData.generation_status === 'paused_quota') {
-            setPipelineStatus('paused_quota');
-            setQuotaMessage("Daily AI limit was reached. Retry failed units when quota resets.");
+          if (courseData.generation_status) {
+            setPipelineStatus(courseData.generation_status as PipelineStatus);
+            if (courseData.generation_status === 'paused_quota') {
+               setQuotaMessage("Daily AI limit was reached. Retry failed units when quota resets.");
+            } else if (courseData.generation_status === 'processing' || courseData.generation_status === 'running') {
+               setIsProcessing(true); // If it's already processing somewhere, lock UI
+            }
           }
         }
 
@@ -122,7 +126,7 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
     const unitsToProcess = targetUnits || units;
     if (unitsToProcess.length === 0) return;
 
-    console.log(`🚀 Factory ignition! Processing ${unitsToProcess.length} units with 5s cooldown.`);
+    console.log(`🚀 Factory ignition! Processing ${unitsToProcess.length} units with 7s cooldown.`);
     setIsProcessing(true);
     setPipelineStatus('running');
     setQuotaMessage(null);
@@ -176,9 +180,9 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
           // ⏳ SMALL DELAY between units to prevent burst rate limits
           if (i < unitsToProcess.length - 1) {
             setPipelineStatus('cooldown');
-            console.log(`⏳ Cooling down for 5s...`);
+            console.log(`⏳ Cooling down for 7s...`);
             
-            for (let sec = 5; sec > 0; sec--) {
+            for (let sec = 7; sec > 0; sec--) {
               setCooldownRemaining(sec);
               await new Promise(resolve => setTimeout(resolve, 1000));
             }
@@ -187,20 +191,25 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
           }
         }
 
-        // Determine final status
-        setUnits(prev => {
-          const finalStatus = computeFinalStatus(prev);
-          setPipelineStatus(finalStatus);
+        // Determine final status robustly
+        const { data: latestUnits } = await supabase.from('units').select('status').eq('course_id', activeCourseId);
+        
+        if (latestUnits) {
+          const allCompleted = latestUnits.every(u => u.status === 'generated');
+          const someFailed = latestUnits.some(u => u.status === 'failed');
 
-          const genStatus = finalStatus === 'completed' ? 'completed' 
-            : finalStatus === 'partial' ? 'partial' 
-            : 'failed';
+          let finalStatus = 'completed';
+          if (someFailed && !allCompleted) {
+            finalStatus = 'partial';
+          } else if (someFailed && latestUnits.every(u => u.status === 'failed')) {
+            finalStatus = 'failed';
+          }
+
+          setPipelineStatus(finalStatus as PipelineStatus);
           
-          supabase.from('courses').update({ generation_status: genStatus }).eq('id', activeCourseId);
+          await supabase.from('courses').update({ generation_status: finalStatus }).eq('id', activeCourseId);
           console.log(`🏁 Factory cycle complete. Status: ${finalStatus}`);
-
-          return prev;
-        });
+        }
 
     } finally {
         setIsProcessing(false);
@@ -343,7 +352,7 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
             <h2 className="text-2xl font-black text-white tracking-tighter">Granular Factory <span className="text-brand text-xs uppercase ml-2 tracking-widest px-2 py-0.5 bg-brand/10 border border-brand/20 rounded-md">V2 Engine</span></h2>
           </div>
           <p className="text-gray-500 text-sm max-w-md leading-relaxed">
-            Generating high-fidelity content unit-by-unit with 5s cooldown for free-tier safety.
+            Generating high-fidelity content unit-by-unit with 7s cooldown for free-tier safety.
           </p>
         </div>
 
@@ -475,7 +484,7 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
             {[
               { label: 'Completed', val: `${completedCount}/${units.length}` },
               { label: 'Failed', val: String(failedCount) },
-              { label: 'Cooldown', val: `5s` },
+              { label: 'Cooldown', val: `7s` },
               { label: 'Pipeline', val: 'Sequential' }
             ].map((stat, i) => (
               <div key={i} className="text-center">
