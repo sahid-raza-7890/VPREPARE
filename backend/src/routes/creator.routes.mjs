@@ -278,174 +278,107 @@ Where X = estimated reading time in minutes.
     };
 
     /**
-     * Endpoint: Generate a single unit's content and quiz (PHASE 2 FACTORY)
-     * POST /api/creator/generate-unit
+     * Endpoint: Queue units for background generation (PHASE 2 FACTORY - ASYNC)
+     * POST /api/creator/queue-units
      */
-    app.post('/api/creator/generate-unit', authGuard, async (req, res) => {
-        const { course_id, unit_number, topics_json, source_material } = req.body;
+    app.post('/api/creator/queue-units', authGuard, async (req, res) => {
+        const { course_id } = req.body;
         const user_id = req.user.id;
 
         try {
-            if (!course_id || !unit_number) {
-                return res.status(400).json({ error: 'Missing course_id or unit_number' });
+            if (!course_id) {
+                return res.status(400).json({ error: 'Missing course_id' });
             }
 
             const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user_id).single();
             if (profile?.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
 
-            // 🛑 1. DB-Based Concurrency Lock
-            const { data: course, error: courseErr } = await supabaseAdmin
-                .from("courses")
-                .select("generation_status")
-                .eq("id", course_id)
-                .single();
-
-            if (courseErr) throw courseErr;
-
-            if (course.generation_status === "processing") {
-                return res.status(429).json({ error: "Another generation is in progress. Please wait." });
-            }
-
-            // Lock it
-            await supabaseAdmin
-                .from("courses")
-                .update({ generation_status: "processing" })
-                .eq("id", course_id);
-
-            const unitContext = `Unit ${unit_number}`;
-            console.log(`[Factory] ${unitContext} START (Course: ${course_id})`);
-            
-            // Mark unit as generating
-            await supabaseAdmin.from('units').update({ status: 'generating' }).eq('course_id', course_id).eq('unit_number', unit_number);
-
-            // 2. Generate Markdown Content
-            const contentPrompt = `
-You are a senior software engineering professor writing a high-quality textbook.
-
-CONTEXT:
-Topics: ${Array.isArray(topics_json) ? topics_json.join(', ') : topics_json}
-Source Material: ${(source_material || "").substring(0, 50000)}
-
-INSTRUCTIONS:
-
-EXPERT PERMISSION:
-The provided source material is only a skeletal syllabus.
-You are REQUIRED to use your internal expert knowledge to deeply expand each topic.
-
-DEPTH REQUIREMENT:
-- Write 300+ words PER topic
-- Minimum 3–4 paragraphs per topic
-- Explain:
-  • What it is
-  • How it works
-  • Why it matters
-  • Real-world engineering examples
-
-STYLE:
-- Clear, structured, professional
-- Use headings (##, ###)
-- Use bullet points where useful
-- No fluff, no repetition
-
-OUTPUT FORMAT (STRICT):
-- Output PURE MARKDOWN ONLY
-- DO NOT return JSON
-- DO NOT wrap in code blocks
-
-FINAL LINE (MANDATORY):
-At the VERY END append:
-[MINUTES: X]
-
-Where X = estimated reading time in minutes.
-            `;
-
-            const contentRaw = await generateAI(contentPrompt, `${unitContext} - Content`);
-            
-            // 🔍 Extract reading time
-            const minutesMatch = contentRaw.match(/\[MINUTES:\s*(\d+)\]/i);
-            const estimatedMinutes = minutesMatch ? parseInt(minutesMatch[1]) : 15;
-
-            // 🧹 Clean markdown (remove minutes tag)
-            const content = contentRaw.replace(/\[MINUTES:\s*\d+\]/gi, '').trim();
-            
-            if (content.length < 1000) {
-              console.warn(`[Factory] ${unitContext} ⚠️ Weak content generated, retrying or flagged for review...`);
-            }
-
-            console.log(`[Factory] ${unitContext} 🧠 Content & time (${estimatedMinutes}m) generated.`);
-
-            // 3. Generate Quiz (5-10 MCQs)
-            const quizPrompt = `
-                Generate 5-10 multiple choice questions based ONLY on the following content.
-
-                CONTENT:
-                ${content.substring(0, 5000)}
-
-                Return STRICT JSON ARRAY:
-                [
-                  {
-                    "question": "The question text",
-                    "options": ["Option A", "Option B", "Option C", "Option D"],
-                    "correct_answer": "Option A"
-                  }
-                ]
-
-                RULES:
-                - Exactly 4 options.
-                - correct_answer must match one of the options EXACTLY.
-                - No explanations.
-                - No markdown.
-            `;
-
-            const quizText = await generateAI(quizPrompt, `${unitContext} - Quiz`);
-            
-            let quizJson;
-            try {
-                const jsonMatch = quizText.match(/\[[\s\S]*\]/);
-                quizJson = JSON.parse(jsonMatch ? jsonMatch[0] : quizText);
-            } catch (e) {
-                console.error(`[Factory] ${unitContext} ❌ JSON Parse error for quiz:`, e.message);
-                quizJson = []; // Fallback to empty array
-            }
-
-            // 4. Save to DB
-            const { error: dbError } = await supabaseAdmin
+            // 1. Fetch all units for the course
+            const { data: units, error: unitsErr } = await supabaseAdmin
                 .from('units')
-                .update({
-                    content_markdown: content,
-                    quiz_json: quizJson,
-                    estimated_minutes: estimatedMinutes,
-                    status: 'generated'
-                })
+                .select('id')
                 .eq('course_id', course_id)
-                .eq('unit_number', unit_number);
+                .neq('status', 'generated');
 
-            if (dbError) throw dbError;
+            if (unitsErr) throw unitsErr;
+            if (!units || units.length === 0) {
+                return res.json({ message: "No pending units to generate." });
+            }
 
-            console.log(`[Factory] ${unitContext} 💾 Database updated.`);
-            console.log(`[Factory] ${unitContext} DONE`);
+            // 2. Prevent Duplicate Jobs (Find existing pending/running)
+            const unitIds = units.map(u => u.id);
+            const { data: existing } = await supabaseAdmin
+                .from('generation_jobs')
+                .select('unit_id')
+                .in('status', ['pending', 'running'])
+                .in('unit_id', unitIds);
 
-            res.json({ success: true });
+            const existingIds = new Set((existing || []).map(j => j.unit_id));
+
+            // 3. Filter and format new jobs
+            const newJobs = units
+                .filter(u => !existingIds.has(u.id))
+                .map(u => ({
+                    course_id,
+                    unit_id: u.id,
+                    status: 'pending'
+                }));
+
+            if (newJobs.length === 0) {
+                return res.json({ message: "All units are already queued or generated." });
+            }
+
+            // 4. Insert jobs
+            const { error: insertErr } = await supabaseAdmin
+                .from('generation_jobs')
+                .insert(newJobs);
+
+            if (insertErr) {
+               // Ignore unique constraint violations gracefully
+               if (insertErr.code !== '23505') throw insertErr;
+            }
+
+            // Mark course as processing
+            await supabaseAdmin.from("courses").update({ generation_status: "processing" }).eq("id", course_id);
+            
+            console.log(`[Queue] Successfully queued ${newJobs.length} units for Course ${course_id}`);
+            res.json({ success: true, queued: newJobs.length });
 
         } catch (err) {
-            console.error(`[Factory] Unit ${req.body.unit_number} ❌ Error:`, err.message);
+            console.error(`❌ Queue Error:`, err.message);
+            res.status(500).json({ error: "Failed to queue units", details: err.message });
+        }
+    });
 
-            // Mark unit as failed in DB
-            await supabaseAdmin
-                .from('units')
-                .update({ status: 'failed' })
-                .eq('course_id', req.body.course_id)
-                .eq('unit_number', req.body.unit_number);
+    /**
+     * Endpoint: Get Job Visibility Stats
+     * GET /api/creator/jobs/:course_id
+     */
+    app.get('/api/creator/jobs/:course_id', authGuard, async (req, res) => {
+        try {
+            const { course_id } = req.params;
+            
+            // Note: In Supabase/PostgREST we can't do a GROUP BY count directly easily with the JS client
+            // We fetch all statuses and count them in memory since it's just a few rows per course
+            const { data: jobs, error } = await supabaseAdmin
+                .from('generation_jobs')
+                .select('status')
+                .eq('course_id', course_id);
 
-            res.status(500).json({ error: "Unit generation failed", details: err.message });
-        } finally {
-            // 🔓 Release DB Lock
-            if (req.body.course_id) {
-                 await supabaseAdmin
-                    .from("courses")
-                    .update({ generation_status: "running" }) // Switch back to 'running' so loop can continue
-                    .eq("id", req.body.course_id);
-            }
+            if (error) throw error;
+
+            const stats = {
+                total: jobs.length,
+                completed: jobs.filter(j => j.status === 'completed').length,
+                running: jobs.filter(j => j.status === 'running').length,
+                pending: jobs.filter(j => j.status === 'pending').length,
+                failed: jobs.filter(j => j.status === 'failed').length
+            };
+
+            res.json(stats);
+        } catch (err) {
+             console.error(`❌ Job Stats Error:`, err.message);
+             res.status(500).json({ error: "Failed to fetch job stats" });
         }
     });
 

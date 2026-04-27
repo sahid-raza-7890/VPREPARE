@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import { 
   Sparkles, CheckCircle2, AlertTriangle, 
   Loader2, Play, Activity, List, ArrowRight,
-  RefreshCcw, Trash2, Zap, PauseCircle, Timer
+  RefreshCcw, Trash2, PauseCircle
 } from 'lucide-react';
 
 interface Unit {
@@ -14,15 +14,21 @@ interface Unit {
   topics_json: any;
 }
 
-type PipelineStatus = 'idle' | 'running' | 'cooldown' | 'completed' | 'partial' | 'paused_quota' | 'failed';
+type PipelineStatus = 'idle' | 'running' | 'completed' | 'partial' | 'failed' | 'stalled';
+
+interface JobStats {
+  total: number;
+  completed: number;
+  running: number;
+  pending: number;
+  failed: number;
+}
 
 interface ContentFactoryDashboardProps {
   activeCourseId: string | null;
   onClose?: () => void;
   onReview?: (courseId: string) => void;
 }
-
-
 
 const getApiUrl = () => 
   window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
@@ -31,73 +37,79 @@ const getApiUrl = () =>
 
 export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = ({ 
   activeCourseId, 
-  onClose,
   onReview
 }) => {
   const [units, setUnits] = useState<Unit[]>([]);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [sourceMaterial, setSourceMaterial] = useState<string>('');
   const [pipelineStatus, setPipelineStatus] = useState<PipelineStatus>('idle');
-  const [cooldownRemaining, setCooldownRemaining] = useState(0);
-  const [currentUnitIndex, setCurrentUnitIndex] = useState(0);
-  const [quotaMessage, setQuotaMessage] = useState<string | null>(null);
+  const [jobStats, setJobStats] = useState<JobStats | null>(null);
+  const [lastUpdateTs, setLastUpdateTs] = useState<number>(Date.now());
+  const [isStalled, setIsStalled] = useState(false);
 
-  // 1. Initial Fetch
-  useEffect(() => {
+  // 1. Core Data Syncing
+  const fetchState = useCallback(async () => {
     if (!activeCourseId) return;
+    try {
+      const apiUrl = getApiUrl();
+      const { data: { session } } = await supabase.auth.getSession();
 
-    const fetchData = async () => {
-      try {
-        const apiUrl = getApiUrl();
-        const { data: { session } } = await supabase.auth.getSession();
-
-        console.log(`📥 Factory: Fetching units for course ${activeCourseId}...`);
-        const res = await fetch(`${apiUrl}/api/units?course_id=${activeCourseId}`, {
-          headers: { 'Authorization': `Bearer ${session?.access_token}` }
-        });
-        const data = await res.json();
-        
-        if (Array.isArray(data)) {
-          console.log(`✅ Factory: Received ${data.length} units.`);
-          setUnits(data as Unit[]);
-        } else {
-          console.error("❌ Factory: Units data is not an array:", data);
-          setUnits([]);
-        }
-
-        const { data: courseData } = await supabase
-          .from('courses')
-          .select('source_material, generation_status')
-          .eq('id', activeCourseId)
-          .single();
-
-        if (courseData) {
-          setSourceMaterial(courseData.source_material || '');
-          if (courseData.generation_status) {
-            setPipelineStatus(courseData.generation_status as PipelineStatus);
-            if (courseData.generation_status === 'paused_quota') {
-               setQuotaMessage("Daily AI limit was reached. Retry failed units when quota resets.");
-            } else if (courseData.generation_status === 'processing' || courseData.generation_status === 'running') {
-               setIsProcessing(true); // If it's already processing somewhere, lock UI
-            }
-          }
-        }
-
-      } catch (err) {
-        console.error("❌ Factory: Data fetch failed:", err);
+      // Fetch units
+      const resUnits = await fetch(`${apiUrl}/api/units?course_id=${activeCourseId}`, {
+        headers: { 'Authorization': `Bearer ${session?.access_token}` }
+      });
+      const dataUnits = await resUnits.json();
+      if (Array.isArray(dataUnits)) {
+        setUnits(dataUnits as Unit[]);
       }
-    };
 
-    fetchData();
+      // Fetch job stats
+      const resStats = await fetch(`${apiUrl}/api/creator/jobs/${activeCourseId}`, {
+        headers: { 'Authorization': `Bearer ${session?.access_token}` }
+      });
+      if (resStats.ok) {
+        setJobStats(await resStats.json());
+      }
 
-    // Real-time listener for unit updates
+      // Fetch course status
+      const { data: courseData } = await supabase
+        .from('courses')
+        .select('generation_status')
+        .eq('id', activeCourseId)
+        .single();
+
+      if (courseData?.generation_status) {
+        let status = courseData.generation_status;
+        if (status === 'processing') status = 'running';
+        if (status === 'ready_for_review') status = 'completed';
+        setPipelineStatus(status as PipelineStatus);
+      }
+      
+      setLastUpdateTs(Date.now());
+      setIsStalled(false);
+    } catch (err) {
+      console.error("❌ Factory Sync Error:", err);
+    }
+  }, [activeCourseId]);
+
+  useEffect(() => {
+    fetchState();
+
+    // 2. Real-time Subscription (The core of the UI)
     const channel = supabase
       .channel(`factory-${activeCourseId}`)
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'units', filter: `course_id=eq.${activeCourseId}` },
-        (payload) => {
-          setUnits(prev => prev.map(u => u.id === payload.new.id ? { ...u, status: payload.new.status } : u));
+        { event: '*', schema: 'public', table: 'units', filter: `course_id=eq.${activeCourseId}` },
+        () => {
+           console.log("🔄 Units changed. Refreshing state...");
+           fetchState();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'courses', filter: `id=eq.${activeCourseId}` },
+        () => {
+           console.log("🔄 Course changed. Refreshing state...");
+           fetchState();
         }
       )
       .subscribe();
@@ -105,215 +117,85 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [activeCourseId]);
+  }, [activeCourseId, fetchState]);
 
-  // Helper: compute final pipeline status from unit states
-  const computeFinalStatus = useCallback((currentUnits: Unit[]): PipelineStatus => {
-    const generated = currentUnits.filter(u => u.status === 'generated').length;
-    const failed = currentUnits.filter(u => u.status === 'failed').length;
-    const total = currentUnits.length;
-
-    if (generated === total) return 'completed';
-    if (generated > 0 && failed > 0) return 'partial';
-    if (failed === total) return 'failed';
-    return 'idle';
-  }, []);
-
-  // 2. Sequential Generation Loop — FAULT-TOLERANT + QUOTA-SAFE
-  const startFactory = async (targetUnits?: Unit[]) => {
-    if (!activeCourseId || isProcessing || units.length === 0) return;
+  // 3. Stall Protection (30s)
+  useEffect(() => {
+    if (pipelineStatus !== 'running') {
+      setIsStalled(false);
+      return;
+    }
     
-    const unitsToProcess = targetUnits || units;
-    if (unitsToProcess.length === 0) return;
+    const interval = setInterval(() => {
+      if (Date.now() - lastUpdateTs > 30000) {
+        setIsStalled(true);
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [pipelineStatus, lastUpdateTs]);
 
-    console.log(`🚀 Factory ignition! Processing ${unitsToProcess.length} units with 7s cooldown.`);
-    setIsProcessing(true);
+
+  // 4. Trigger Queue (Single Action)
+  const handleQueueUnits = async () => {
+    if (!activeCourseId) return;
+    
     setPipelineStatus('running');
-    setQuotaMessage(null);
-
-    const apiUrl = getApiUrl();
-    const { data: { session } } = await supabase.auth.getSession();
+    setIsStalled(false);
+    setLastUpdateTs(Date.now());
 
     try {
-        for (let i = 0; i < unitsToProcess.length; i++) {
-          const unit = unitsToProcess[i];
-
-          // Skip already generated units (unless this is a targeted retry/reset)
-          if (!targetUnits && unit.status === 'generated') continue;
-
-          setCurrentUnitIndex(i);
-
-          // Update Local UI to 'generating'
-          setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'generating' } : u));
-
-          try {
-            console.log(`➡️ Processing unit: ${unit.title} (${unit.unit_number})`);
-
-            const response = await fetch(`${apiUrl}/api/creator/generate-unit`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${session?.access_token}`
-              },
-              body: JSON.stringify({
-                course_id: activeCourseId,
-                unit_number: unit.unit_number,
-                topics_json: unit.topics_json,
-                source_material: sourceMaterial
-              })
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-              throw new Error(data.error || 'Unit generation failed');
-            }
-            
-            console.log(`✅ Completed unit: ${unit.title}`);
-            setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'generated' } : u));
-
-          } catch (err: any) {
-            console.error(`❌ Failed unit: ${unit.title}:`, err.message);
-            setUnits(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'failed' } : u));
-          }
-
-          // ⏳ SMALL DELAY between units to prevent burst rate limits
-          if (i < unitsToProcess.length - 1) {
-            setPipelineStatus('cooldown');
-            console.log(`⏳ Cooling down for 7s...`);
-            
-            for (let sec = 7; sec > 0; sec--) {
-              setCooldownRemaining(sec);
-              await new Promise(resolve => setTimeout(resolve, 1000));
-            }
-            setCooldownRemaining(0);
-            setPipelineStatus('running');
-          }
-        }
-
-        // Determine final status robustly
-        const { data: latestUnits } = await supabase.from('units').select('status').eq('course_id', activeCourseId);
-        
-        if (latestUnits) {
-          const allCompleted = latestUnits.every(u => u.status === 'generated');
-          const someFailed = latestUnits.some(u => u.status === 'failed');
-
-          let finalStatus = 'completed';
-          if (someFailed && !allCompleted) {
-            finalStatus = 'partial';
-          } else if (someFailed && latestUnits.every(u => u.status === 'failed')) {
-            finalStatus = 'failed';
-          }
-
-          setPipelineStatus(finalStatus as PipelineStatus);
-          
-          await supabase.from('courses').update({ generation_status: finalStatus }).eq('id', activeCourseId);
-          console.log(`🏁 Factory cycle complete. Status: ${finalStatus}`);
-        }
-
-    } finally {
-        setIsProcessing(false);
+      const apiUrl = getApiUrl();
+      const { data: { session } } = await supabase.auth.getSession();
+      
+      const res = await fetch(`${apiUrl}/api/creator/queue-units`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token}`
+        },
+        body: JSON.stringify({ course_id: activeCourseId })
+      });
+      
+      if (!res.ok) throw new Error("Failed to queue units");
+      
+      // UI will automatically update via Webhooks
+    } catch (err) {
+      console.error("Queue Error:", err);
+      setPipelineStatus('failed');
     }
   };
 
-  // 3. Generate Single Unit (FREE TIER FRIENDLY)
-  const generateSingleUnit = async (unit: Unit) => {
-    if (isProcessing) return;
-    await startFactory([unit]);
-  };
-
-  // 4. Smart Retry (Failed Only)
-  const handleSmartRetry = async () => {
-    const failedUnits = units.filter(u => u.status === 'failed');
-    if (failedUnits.length === 0) return;
-    console.log(`🔄 Smart Retry: ${failedUnits.length} failed units`);
-    await startFactory(failedUnits);
-  };
-
-  // 5. Factory Reset (Nuclear Option)
+  // 5. Factory Reset
   const handleFactoryReset = async () => {
-    if (!window.confirm("⚠️ NUCLEAR OPTION: This will reset ALL units to 'pending' and restart from Unit 1. Existing content for ALL units will be overwritten. Proceed?")) return;
+    if (!window.confirm("⚠️ NUCLEAR OPTION: This will reset ALL units to 'pending' and clear generated content. Proceed?")) return;
     
-    setIsProcessing(true);
     try {
-      console.log("☢️ Factory Reset triggered. Cleaning assembly line...");
-      const { error } = await supabase
+      setPipelineStatus('idle');
+      await supabase
         .from('units')
         .update({ status: 'pending', content_markdown: null, quiz_json: [] })
         .eq('course_id', activeCourseId);
+      
+      await supabase
+        .from('generation_jobs')
+        .delete()
+        .eq('course_id', activeCourseId);
 
-      if (error) throw error;
+      await supabase
+        .from('courses')
+        .update({ generation_status: 'draft' })
+        .eq('id', activeCourseId);
 
-      const resetUnits = units.map(u => ({ ...u, status: 'pending' as const }));
-      setUnits(resetUnits);
-      setPipelineStatus('idle');
-      setQuotaMessage(null);
-
-      setIsProcessing(false);
-      await startFactory(resetUnits);
+      fetchState();
     } catch (err: any) {
       console.error("❌ Reset failed:", err.message);
-      setIsProcessing(false);
     }
   };
 
-  // Derived stats
+  const isProcessing = pipelineStatus === 'running';
   const completedCount = units.filter(u => u.status === 'generated').length;
   const failedCount = units.filter(u => u.status === 'failed').length;
-  const pendingCount = units.filter(u => u.status === 'pending').length;
-
-  // Status Badge Component
-  const StatusBadge = () => {
-    switch (pipelineStatus) {
-      case 'running':
-        return (
-          <div className="flex items-center gap-3 px-6 py-4 rounded-2xl bg-brand/10 border border-brand/30">
-            <Loader2 className="w-4 h-4 text-brand animate-spin" />
-            <span className="text-[10px] font-black uppercase tracking-widest text-brand">
-              Processing Unit {currentUnitIndex + 1}/{units.length}
-            </span>
-          </div>
-        );
-      case 'cooldown':
-        return (
-          <div className="flex items-center gap-3 px-6 py-4 rounded-2xl bg-amber-500/10 border border-amber-500/30">
-            <Timer className="w-4 h-4 text-amber-400 animate-pulse" />
-            <span className="text-[10px] font-black uppercase tracking-widest text-amber-400">
-              Cooldown: {cooldownRemaining}s
-            </span>
-          </div>
-        );
-      case 'paused_quota':
-        return (
-          <div className="flex items-center gap-3 px-6 py-4 rounded-2xl bg-rose-500/10 border border-rose-500/30">
-            <PauseCircle className="w-4 h-4 text-rose-400" />
-            <span className="text-[10px] font-black uppercase tracking-widest text-rose-400">
-              Paused — Quota Limit
-            </span>
-          </div>
-        );
-      case 'completed':
-        return (
-          <div className="flex items-center gap-3 px-6 py-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-              All Units Complete
-            </span>
-          </div>
-        );
-      case 'partial':
-        return (
-          <div className="flex items-center gap-3 px-6 py-4 rounded-2xl bg-amber-500/10 border border-amber-500/30">
-            <AlertTriangle className="w-4 h-4 text-amber-400" />
-            <span className="text-[10px] font-black uppercase tracking-widest text-amber-400">
-              Partial — {failedCount} Failed
-            </span>
-          </div>
-        );
-      default:
-        return null;
-    }
-  };
+  const pendingCount = units.length - completedCount - failedCount;
 
   if (!activeCourseId) {
     return (
@@ -331,13 +213,23 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
 
   return (
     <div className="space-y-6">
-      {/* QUOTA WARNING BANNER */}
-      {quotaMessage && (
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 flex items-center gap-4">
-          <PauseCircle className="w-6 h-6 text-rose-400 shrink-0" />
-          <div>
-            <p className="text-sm font-bold text-rose-400">⚠️ AI Quota Limit Reached</p>
-            <p className="text-xs text-rose-400/70 mt-1">{quotaMessage}</p>
+      {/* STALL WARNING BANNER */}
+      {isStalled && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <PauseCircle className="w-6 h-6 text-amber-400 shrink-0" />
+            <div>
+              <p className="text-sm font-bold text-amber-400">⚠️ Pipeline Delayed</p>
+              <p className="text-xs text-amber-400/70 mt-1">No updates received in 30 seconds. The background worker may be retrying or restarting.</p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+             <button onClick={fetchState} className="px-4 py-2 bg-amber-500/20 text-amber-400 rounded-lg text-xs font-bold hover:bg-amber-500/30">
+               Refresh Status
+             </button>
+             <button onClick={handleQueueUnits} className="px-4 py-2 bg-white/10 text-white rounded-lg text-xs font-bold hover:bg-white/20">
+               Force Retry
+             </button>
           </div>
         </div>
       )}
@@ -352,55 +244,42 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
             <h2 className="text-2xl font-black text-white tracking-tighter">Granular Factory <span className="text-brand text-xs uppercase ml-2 tracking-widest px-2 py-0.5 bg-brand/10 border border-brand/20 rounded-md">V2 Engine</span></h2>
           </div>
           <p className="text-gray-500 text-sm max-w-md leading-relaxed">
-            Generating high-fidelity content unit-by-unit with 7s cooldown for free-tier safety.
+            Asynchronous job orchestration with multi-provider fallback and caching.
           </p>
         </div>
 
         <div className="relative z-10 flex items-center gap-4 flex-wrap">
           {isProcessing ? (
-            <StatusBadge />
+            <div className="flex items-center gap-3 px-6 py-4 rounded-2xl bg-brand/10 border border-brand/30">
+              <Loader2 className="w-4 h-4 text-brand animate-spin" />
+              <span className="text-[10px] font-black uppercase tracking-widest text-brand">
+                {jobStats ? `Processing (${jobStats.completed}/${jobStats.total})` : 'Processing...'}
+              </span>
+            </div>
           ) : (
             <>
-              {pendingCount === units.length ? (
+              <button 
+                onClick={handleQueueUnits}
+                disabled={units.length === 0 || pipelineStatus === 'completed'}
+                className={`px-8 py-4 rounded-2xl font-black uppercase tracking-widest text-xs flex items-center gap-2 transition-all shadow-lg
+                  ${units.length > 0 && pipelineStatus !== 'completed'
+                    ? 'bg-brand text-white shadow-brand/20 hover:scale-105 active:scale-95' 
+                    : 'bg-white/5 text-gray-600 cursor-not-allowed'}
+                `}
+              >
+                {failedCount > 0 ? <RefreshCcw className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
+                {failedCount > 0 ? 'Retry Failed' : 'Power Up Factory'}
+              </button>
+              
+              {units.length > 0 && (
                 <button 
-                  disabled={units.length === 0}
-                  onClick={() => startFactory()}
-                  className={`px-8 py-4 rounded-2xl font-black uppercase tracking-widest text-xs flex items-center gap-2 transition-all shadow-lg
-                    ${units.length > 0 
-                      ? 'bg-brand text-white shadow-brand/20 hover:scale-105 active:scale-95' 
-                      : 'bg-white/5 text-gray-600 cursor-not-allowed'}
-                  `}
+                  onClick={handleFactoryReset}
+                  className="px-6 py-3 rounded-xl font-black uppercase tracking-widest text-[10px] flex items-center gap-2 bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500 hover:text-white transition-all shadow-lg shadow-rose-500/5"
                 >
-                  <Play className="w-4 h-4 fill-current" />
-                  Power Up Factory
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Restart Fresh
                 </button>
-              ) : (
-                <div className="flex items-center gap-3">
-                  <button 
-                    onClick={handleSmartRetry}
-                    disabled={failedCount === 0}
-                    className={`px-6 py-3 rounded-xl font-black uppercase tracking-widest text-[10px] flex items-center gap-2 transition-all
-                      ${failedCount > 0
-                        ? 'bg-amber-500 text-white shadow-lg shadow-amber-500/20 hover:scale-105'
-                        : 'bg-white/5 text-gray-500 cursor-not-allowed opacity-40'}
-                    `}
-                  >
-                    <RefreshCcw className="w-3.5 h-3.5" />
-                    Retry Failed ({failedCount})
-                  </button>
-
-                  <button 
-                    onClick={handleFactoryReset}
-                    className="px-6 py-3 rounded-xl font-black uppercase tracking-widest text-[10px] flex items-center gap-2 bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500 hover:text-white transition-all shadow-lg shadow-rose-500/5"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Restart Fresh
-                  </button>
-                </div>
               )}
-
-              {/* Real Status Badge (idle shows nothing, others show badge) */}
-              {pipelineStatus !== 'idle' && <StatusBadge />}
             </>
           )}
         </div>
@@ -440,23 +319,12 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
                     {unit.status === 'generating' ? 'Generating Content & MCQs...' : 
                      unit.status === 'generated' ? 'Unit Content Ready' : 
                      unit.status === 'failed' ? 'Generation Failed' : 
-                     'Awaiting Factory Power-up'}
+                     'Awaiting Background Worker'}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-3">
-                {/* Generate This Unit Only button */}
-                {(unit.status === 'pending' || unit.status === 'failed') && !isProcessing && (
-                  <button
-                    onClick={() => generateSingleUnit(unit)}
-                    className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-white/5 border border-white/10 text-gray-400 hover:text-brand hover:border-brand/30 hover:bg-brand/5 transition-all flex items-center gap-1.5"
-                  >
-                    <Zap className="w-3 h-3" />
-                    Generate
-                  </button>
-                )}
-
                 {unit.status === 'generating' && <Loader2 className="w-5 h-5 text-brand animate-spin" />}
                 {unit.status === 'generated' && <CheckCircle2 className="w-5 h-5 text-emerald-400" />}
                 {unit.status === 'failed' && <AlertTriangle className="w-5 h-5 text-rose-400" />}
@@ -469,9 +337,15 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
 
       {/* FOOTER STATS & ACTIONS */}
       <div className="flex flex-col items-center gap-8 pt-8 border-t border-white/5">
-         {!isProcessing && completedCount > 0 && (
+         {!isProcessing && pipelineStatus === 'completed' && (
            <button
-             onClick={() => onReview?.(activeCourseId)}
+             onClick={() => {
+                if (failedCount > 0) {
+                    alert("All units must be generated before publishing.");
+                    return;
+                }
+                onReview?.(activeCourseId);
+             }}
              className="px-10 py-5 bg-gradient-to-r from-brand to-emerald-500 text-white rounded-[2rem] font-black uppercase tracking-widest text-xs hover:scale-105 active:scale-95 transition-all shadow-xl shadow-brand/20 flex items-center gap-3 group"
            >
              <CheckCircle2 className="w-5 h-5" />
@@ -482,10 +356,10 @@ export const ContentFactoryDashboard: React.FC<ContentFactoryDashboardProps> = (
 
          <div className="flex items-center justify-center gap-8">
             {[
-              { label: 'Completed', val: `${completedCount}/${units.length}` },
-              { label: 'Failed', val: String(failedCount) },
-              { label: 'Cooldown', val: `7s` },
-              { label: 'Pipeline', val: 'Sequential' }
+              { label: 'Total Jobs', val: jobStats?.total || units.length },
+              { label: 'Completed', val: `${completedCount}` },
+              { label: 'Pending', val: `${pendingCount}` },
+              { label: 'Failed', val: `${failedCount}` }
             ].map((stat, i) => (
               <div key={i} className="text-center">
                 <p className="text-[10px] font-black text-gray-600 uppercase tracking-widest mb-1">{stat.label}</p>

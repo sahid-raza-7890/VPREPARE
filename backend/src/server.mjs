@@ -21,6 +21,10 @@ validateEnv();
 // Import the configured Express app
 import { app, supabaseAdmin, corsOrigin, isMissingStudySessionsTable } from './app.mjs';
 
+// Start Background Workers
+import { startWorker } from './workers/generationWorker.mjs';
+startWorker();
+
 // ─────────────────────────────────────────
 // HTTP SERVER + SOCKET.IO
 // ─────────────────────────────────────────

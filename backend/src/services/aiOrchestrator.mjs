@@ -1,5 +1,7 @@
+import crypto from 'crypto';
 import fetch from 'node-fetch';
 import { geminiModel } from '../config/gemini.mjs';
+import { supabaseAdmin } from '../lib/supabase.mjs';
 
 let geminiDisabledUntil = null;
 
@@ -83,6 +85,26 @@ async function generateWithOllama(prompt) {
 
 // ===== MASTER ORCHESTRATOR =====
 export async function generateAI(prompt, unitContext = 'System') {
+  // 1. CACHE LOOKUP
+  const version = "v1"; // Bump when prompt structure changes drastically
+  const hash = crypto.createHash('md5').update(version + prompt).digest('hex');
+
+  try {
+    const { data: cached } = await supabaseAdmin
+      .from('ai_cache')
+      .select('response')
+      .eq('hash', hash)
+      .single();
+
+    if (cached?.response) {
+      console.log(`[Factory] [${unitContext}] ⚡ CACHE HIT (Hash: ${hash.substring(0, 8)})`);
+      return cached.response;
+    }
+  } catch (err) {
+    console.warn(`[Factory] [${unitContext}] Cache lookup failed, proceeding to generation.`, err.message);
+  }
+
+  // 2. PROVIDER ROUTING
   const providers = [];
   const canUseGemini = !geminiDisabledUntil || Date.now() > geminiDisabledUntil;
 
@@ -96,15 +118,31 @@ export async function generateAI(prompt, unitContext = 'System') {
   providers.push({ name: "OpenRouter", fn: generateWithOpenRouter });
   providers.push({ name: "Ollama", fn: generateWithOllama });
 
+  // 3. EXECUTION
   for (const provider of providers) {
     try {
       console.log(`[Factory] [${unitContext}] ⚡ Provider: ${provider.name} (Attempting)`);
       const result = await provider.fn(prompt);
 
-      if (result) {
-        console.log(`[Factory] [${unitContext}] ✅ Provider: ${provider.name} (Success)`);
-        return result;
+      // Validation
+      if (!result || result.trim().length < 100) {
+        throw new Error("AI returned invalid/empty content (< 100 chars)");
       }
+
+      console.log(`[Factory] [${unitContext}] ✅ Provider: ${provider.name} (Success)`);
+
+      // 4. SAVE TO CACHE (Fire and forget)
+      supabaseAdmin.from('ai_cache').insert({
+        hash,
+        provider: provider.name,
+        response: result
+      }).then(({ error }) => {
+        if (error && error.code !== '23505') { // Ignore unique constraint violations
+          console.warn(`[Factory] Failed to cache response:`, error.message);
+        }
+      });
+
+      return result;
     } catch (err) {
       console.warn(`[Factory] [${unitContext}] ❌ Provider: ${provider.name} (Failed): ${err.message}`);
       
