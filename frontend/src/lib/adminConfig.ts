@@ -14,6 +14,9 @@ const ADMIN_EMAILS: string[] = [
  * Case-insensitive comparison.
  */
 export function isUserAdmin(email: string | null | undefined): boolean {
+  // Development Bypass
+  if (import.meta.env.VITE_ENABLE_TEST_MODE === 'true') return true;
+  
   if (!email) return false;
   return ADMIN_EMAILS.some(
     (adminEmail) => adminEmail.toLowerCase() === email.toLowerCase()

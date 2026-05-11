@@ -11,6 +11,8 @@ export interface DynamicSubject extends Subject {
   isDynamic: boolean;
   isNew: boolean;
   domain: string;
+  program?: string;
+  branch?: string;
 }
 
 /**
@@ -86,7 +88,12 @@ export function useDynamicCatalog() {
         desc: syllabus.course_summary || `Comprehensive course on ${course.subject}`,
         units: units.map((u: any) => ({
           name: u.title,
-          topics: u.topics_json?.length ? u.topics_json.join(', ') : 'Unit exploration',
+          topics: Array.isArray(u.topics_json) 
+            ? u.topics_json.map((t: any) => typeof t === 'object' ? (t.topic_title || t.name) : t).join(', ')
+            : 'Unit exploration',
+          module_summary: u.content_markdown 
+            ? u.content_markdown.replace(/^#+\s.*/gm, '').trim().split('\n\n').find((p: string) => p.trim().length > 30)?.trim().slice(0, 200) || null
+            : null,
           topicsList: u.topics_json || [], 
           video_url: u.video_url || null,
           content_markdown: u.content_markdown || '',
@@ -95,8 +102,12 @@ export function useDynamicCatalog() {
         })) || [],
         isDynamic: true,
         isNew: (now - new Date(course.created_at).getTime()) < TWO_DAYS_MS,
-        domain: course.subject?.toLowerCase().includes('computer') || course.subject?.toLowerCase().includes('engineering') || course.subject?.toLowerCase().includes('science') ? 'college' : 
-                course.subject?.toLowerCase().includes('inter') || course.subject?.toLowerCase().includes('high') ? 'intermediate' : 'school',
+        tier: course.tier || (course.subject?.toLowerCase().includes('computer') || course.subject?.toLowerCase().includes('engineering') || course.subject?.toLowerCase().includes('science') ? 'college' : 
+                course.subject?.toLowerCase().includes('inter') || course.subject?.toLowerCase().includes('high') ? 'intermediate' : 'school'),
+        domain: course.tier || (course.subject?.toLowerCase().includes('computer') || course.subject?.toLowerCase().includes('engineering') || course.subject?.toLowerCase().includes('science') ? 'college' : 
+                course.subject?.toLowerCase().includes('inter') || course.subject?.toLowerCase().includes('high') ? 'intermediate' : 'school'),
+        program: course.program || course.sub_category || null,
+        branch: course.branch || null,
         classNum: syllabus.class_number || null
       };
     }).filter(s => Array.isArray(s.units) && s.units.length > 0);
@@ -109,8 +120,20 @@ export function useDynamicCatalog() {
     };
   }, [dbCourses]);
 
+  const stats = useMemo(() => {
+    const totalCoursesList = [
+      ...SCHOOL_CATALOG.flatMap(c => c.subjects),
+      ...INTER_CATALOG.flatMap(g => [...g.years[1], ...g.years[2]]),
+      ...COLLEGE_CATALOG.flatMap(d => d.branches.flatMap(b => b.subjects)),
+      ...mergedCatalog.all
+    ];
+
+    return { totalCount: totalCoursesList.length };
+  }, [mergedCatalog]);
+
   return { 
     ...mergedCatalog, 
+    ...stats,
     isLoading, 
     refetch: fetchCatalog 
   };

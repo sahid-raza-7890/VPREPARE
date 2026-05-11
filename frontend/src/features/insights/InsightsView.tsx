@@ -3,7 +3,7 @@ import { useUserStore } from '../../store/userStore';
 import { supabase } from '../../lib/supabase';
 
 export const InsightsView: React.FC = () => {
-  const { addPoints, addNotification, setStreakDays, updateLaiScores, currentPoints } = useUserStore();
+  const { addPoints, addNotification, setStreakDays, updateLaiScores, currentPoints, streakDays } = useUserStore();
 
   const [challengeView, setChallengeView] = useState<'grid' | 'solve'>('grid');
   const [activeChallenge, setActiveChallenge] = useState<any>(null);
@@ -101,7 +101,7 @@ export const InsightsView: React.FC = () => {
               <div className="flex items-center gap-2 bg-orange-500/10 border border-orange-500/20 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl">
                 <span className="text-lg sm:text-xl">🔥</span>
                 <div>
-                  <p className="text-sm sm:text-base font-black text-orange-400">{currentPoints > 0 ? Math.floor(currentPoints / 100) : 0}</p>
+                  <p className="text-sm sm:text-base font-black text-orange-400">{streakDays}</p>
                   <p className="text-[8px] sm:text-[9px] font-black text-orange-400/60 uppercase tracking-widest">Day Streak</p>
                 </div>
               </div>

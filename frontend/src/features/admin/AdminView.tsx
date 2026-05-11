@@ -46,27 +46,58 @@ export const AdminView: React.FC = () => {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get('tab');
+    const courseId = params.get('courseId');
     if (tab) setActiveSection(tab as AdminSection);
+    if (courseId) {
+      setGeneratingCourseId(courseId);
+      setReviewingCourseId(courseId);
+    }
   }, []);
 
-  // 2. Sync activeSection to URL
+  // 2. Sync activeSection and courseId to URL
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.get('tab') !== activeSection) {
+    const currentTab = url.searchParams.get('tab');
+    const currentCourseId = url.searchParams.get('courseId');
+    
+    let changed = false;
+    if (currentTab !== activeSection) {
       url.searchParams.set('tab', activeSection);
-      window.history.pushState({ tab: activeSection }, '', url);
+      changed = true;
     }
-  }, [activeSection]);
+    
+    const activeCourseId = generatingCourseId || reviewingCourseId;
+    if (activeCourseId && currentCourseId !== activeCourseId) {
+      url.searchParams.set('courseId', activeCourseId);
+      changed = true;
+    } else if (!activeCourseId && currentCourseId) {
+      url.searchParams.delete('courseId');
+      changed = true;
+    }
+
+    if (changed) {
+      window.history.pushState({ tab: activeSection, courseId: activeCourseId }, '', url);
+    }
+  }, [activeSection, generatingCourseId, reviewingCourseId]);
 
   // 3. Handle browser Back/Forward (popstate)
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
       if (event.state?.tab) {
         setActiveSection(event.state.tab);
+        if (event.state.courseId) {
+          setGeneratingCourseId(event.state.courseId);
+          setReviewingCourseId(event.state.courseId);
+        }
       } else {
         const params = new URLSearchParams(window.location.search);
         const tab = params.get('tab');
+        const courseId = params.get('courseId');
         if (tab) setActiveSection(tab as AdminSection);
+        if (courseId) {
+          setGeneratingCourseId(courseId);
+          setReviewingCourseId(courseId);
+        }
       }
     };
 
@@ -76,6 +107,31 @@ export const AdminView: React.FC = () => {
 
   useEffect(() => {
     fetchData();
+
+    // REAL-TIME SYNC FOR ADMIN DASHBOARD
+    const channel = supabase
+      .channel('admin-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'courses' },
+        () => {
+          console.log("🔄 [Admin] Courses table changed. Refreshing...");
+          fetchData();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'units' },
+        () => {
+          console.log("🔄 [Admin] Units table changed. Refreshing...");
+          fetchData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [activeSection]);
 
   const fetchData = async () => {
@@ -84,7 +140,8 @@ export const AdminView: React.FC = () => {
         const { data } = await supabase
           .from('courses')
           .select('*, units(*)')
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: false })
+          .order('unit_number', { ascending: true, referencedTable: 'units' });
         setCourses(data || []);
       }
       if (activeSection === 'subjects') {
@@ -107,27 +164,16 @@ export const AdminView: React.FC = () => {
     console.log(`[Admin] [Deletion] Triggering atomic delete for course: ${courseToDelete}`);
     
     try {
-      const apiUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' 
-        ? 'http://localhost:8080' 
-        : (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
-      const { data: { session } } = await supabase.auth.getSession();
+      // 🔥 FIX: Use direct Supabase deletion for better reliability and error reporting
+      // Cascades (units, lessons, etc) are handled by DB-level ON DELETE CASCADE
+      const { error } = await supabase
+        .from('courses')
+        .delete()
+        .eq('id', courseToDelete);
 
-      // 1. DELETE from Backend API (Pessimistic)
-      const response = await fetch(`${apiUrl}/api/courses/${courseToDelete}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${session?.access_token}`
-        }
-      });
+      if (error) throw error;
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        console.error('[Admin] Deletion failed:', data.error);
-        throw new Error(data.error || 'Backend deletion rejected the request');
-      }
-
-      // 2. 🔥 SUCCESS: Update local state immediately
+      // 🔥 SUCCESS: Update local state immediately
       setCourses((prev) => prev.filter(c => c.id !== courseToDelete));
       setCourseToDelete(null);
       
@@ -135,7 +181,8 @@ export const AdminView: React.FC = () => {
       
     } catch (err: any) {
       console.error('[Admin] [Deletion] FATAL ERROR:', err);
-      alert(`Deletion Failed: ${err.message}`);
+      // Ensure the error is communicated to the user with a UI alert
+      alert(`Deletion Failed: ${err.message || 'Unknown error occurred during deletion'}`);
     } finally {
       setIsDeleting(false);
     }
@@ -143,6 +190,26 @@ export const AdminView: React.FC = () => {
 
   const handleDeleteCourse = (id: string) => {
     setCourseToDelete(id);
+  };
+
+  const handleDeleteStory = async (id: string) => {
+    if (!window.confirm("Are you sure you want to delete this story book?")) return;
+    
+    try {
+      const { error } = await supabase
+        .from('stories')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+
+      // 🔥 SUCCESS: Update local state immediately
+      setStories(prev => prev.filter(s => s.id !== id));
+      console.log(`[Admin] Story ${id} deleted successfully.`);
+    } catch (err: any) {
+      console.error('[Admin] Story deletion failed:', err);
+      alert(`Deletion Failed: ${err.message}`);
+    }
   };
 
   const handleUpdateUnitVideo = async (unitId: string, videoUrl: string) => {
@@ -462,7 +529,12 @@ export const AdminView: React.FC = () => {
                           <span className="text-3xl">{story.emoji || '📖'}</span>
                           <div className="flex gap-2">
                              <button className="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition-all"><Edit3 className="w-3.5 h-3.5 text-white" /></button>
-                             <button className="p-2 rounded-lg bg-red-500/20 hover:bg-red-500/40 transition-all"><Trash2 className="w-3.5 h-3.5 text-red-400" /></button>
+                             <button 
+                               onClick={() => handleDeleteStory(story.id)}
+                               className="p-2 rounded-lg bg-red-500/20 hover:bg-red-500/40 transition-all"
+                             >
+                               <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                             </button>
                           </div>
                        </div>
                     </div>

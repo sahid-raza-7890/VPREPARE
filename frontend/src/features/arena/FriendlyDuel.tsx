@@ -1,7 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useUserStore } from '../../store/userStore';
 
-const DUEL_QUESTIONS: any[] = [];
+import { supabase } from '../../lib/supabase';
+
+interface DuelQuestion {
+  id: string;
+  q: string;
+  opts: string[];
+  ans: number;
+}
 
 interface FriendlyDuelProps {
   onClose: () => void;
@@ -15,7 +22,7 @@ export const FriendlyDuel: React.FC<FriendlyDuelProps> = ({ onClose }) => {
   const [botName] = useState('Opponent');
 
   // Battle state
-  const [questions] = useState(() => [...DUEL_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, 5));
+  const [questions, setQuestions] = useState<DuelQuestion[]>([]);
   const [qIdx, setQIdx] = useState(0);
   const [timer, setTimer] = useState(10);
   const [userScore, setUserScore] = useState(0);
@@ -23,6 +30,24 @@ export const FriendlyDuel: React.FC<FriendlyDuelProps> = ({ onClose }) => {
   const [userAnswer, setUserAnswer] = useState<number | null>(null);
   const botAnswerRef = useRef<number | null>(null);
   const [showResult, setShowResult] = useState(false);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
+
+  // Load questions from Supabase
+  useEffect(() => {
+    async function load() {
+      setLoadingQuestions(true);
+      const { data, error } = await supabase
+        .from('arena_questions')
+        .select('*')
+        .limit(10);
+      
+      if (data && !error) {
+        setQuestions(data.sort(() => Math.random() - 0.5).slice(0, 5));
+      }
+      setLoadingQuestions(false);
+    }
+    load();
+  }, []);
 
   // Timer countdown
   useEffect(() => {
@@ -123,11 +148,18 @@ export const FriendlyDuel: React.FC<FriendlyDuelProps> = ({ onClose }) => {
             <div className="text-2xl font-black text-gray-500 animate-pulse">VS</div>
             <div className="w-16 h-16 rounded-full bg-white/10 border-2 border-white/20 flex items-center justify-center text-white font-black text-xl animate-pulse">?</div>
           </div>
-          <div>
-            <p className="text-sm font-black text-white">Finding opponent...</p>
-            <p className="text-xs text-gray-500 mt-1">Matching you with a player of similar rank</p>
-          </div>
-          <svg className="w-6 h-6 animate-spin text-brand mx-auto" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+          {loadingQuestions ? (
+            <div className="py-20 flex flex-col items-center">
+               <svg className="w-8 h-8 animate-spin text-brand mb-4" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+               <p className="text-sm text-gray-500 font-bold uppercase tracking-widest">Loading Battle Arena...</p>
+            </div>
+          ) : (
+            <>
+              <p className="text-sm font-black text-white">Finding opponent...</p>
+              <p className="text-xs text-gray-500 mt-1">Matching you with a player of similar rank</p>
+              <svg className="w-6 h-6 animate-spin text-brand mx-auto mt-4" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+            </>
+          )}
         </div>
       )}
 

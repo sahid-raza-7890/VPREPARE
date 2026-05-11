@@ -164,49 +164,52 @@ export const ScenariosView: React.FC = () => {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto space-y-6">
-        {/* 🔍 STICKY SEARCH + FILTER HEADER */}
-        <div className="sticky top-0 z-10 backdrop-blur-md bg-[rgb(var(--bg-main))]/80 pb-4 pt-2 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 space-y-4">
-        <div className="relative group/search">
-          <div className="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none">
-            <svg className="w-5 h-5 text-gray-500 group-focus-within/search:text-brand transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-            </svg>
+      {/* 🔍 STICKY SEARCH + FILTER HEADER */}
+      <div className="sticky top-0 z-20 bg-[rgb(var(--bg-main))] border-b border-white/5 pb-6 pt-2 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 shadow-2xl">
+        <div className="max-w-7xl mx-auto space-y-4">
+          <div className="relative group/search">
+            <div className="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none">
+              <svg className="w-5 h-5 text-gray-500 group-focus-within/search:text-brand transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search scenarios by title, topic, or keyword..."
+              className="w-full bg-[rgb(var(--bg-card))] border border-white/10 rounded-2xl pl-14 pr-6 py-4 text-sm font-semibold text-white placeholder:text-gray-500 focus:outline-none focus:border-brand/50 focus:shadow-[0_0_20px_rgba(var(--brand-rgb),0.1)] transition-all"
+            />
+            {searchQuery && (
+              <button 
+                onClick={() => setSearchQuery('')}
+                className="absolute inset-y-0 right-0 pr-5 flex items-center text-gray-500 hover:text-white transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            )}
           </div>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search scenarios by title, topic, or keyword..."
-            className="w-full bg-[rgb(var(--bg-card))] border border-white/10 rounded-2xl pl-14 pr-6 py-4 text-sm font-semibold text-white placeholder:text-gray-500 focus:outline-none focus:border-brand/50 focus:shadow-[0_0_20px_rgba(var(--brand-rgb),0.1)] transition-all"
-          />
-          {searchQuery && (
-            <button 
-              onClick={() => setSearchQuery('')}
-              className="absolute inset-y-0 right-0 pr-5 flex items-center text-gray-500 hover:text-white transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-            </button>
-          )}
-        </div>
 
-        {/* 🏷️ CATEGORY FILTERS */}
-        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-          {CATEGORY_FILTERS.map(cat => (
-            <button
-              key={cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-              className={`whitespace-nowrap flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs font-black uppercase tracking-widest transition-all ${
-                activeCategory === cat.id 
-                  ? 'bg-brand text-white shadow-[0_0_15px_rgba(var(--brand-rgb),0.4)]' 
-                  : 'bg-[rgb(var(--bg-card))] border border-white/10 text-gray-400 hover:text-white hover:border-white/20'
-              }`}
-            >
-              <span>{cat.emoji}</span> {cat.label}
-            </button>
-          ))}
+          {/* 🏷️ CATEGORY FILTERS */}
+          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+            {CATEGORY_FILTERS.map(cat => (
+              <button
+                key={cat.id}
+                onClick={() => setActiveCategory(cat.id)}
+                className={`whitespace-nowrap flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs font-black uppercase tracking-widest transition-all ${
+                  activeCategory === cat.id 
+                    ? 'bg-brand text-white shadow-[0_0_15px_rgba(var(--brand-rgb),0.4)]' 
+                    : 'bg-[rgb(var(--bg-card))] border border-white/10 text-gray-400 hover:text-white hover:border-white/20'
+                }`}
+              >
+                <span>{cat.emoji}</span> {cat.label}
+              </button>
+            ))}
+          </div>
         </div>
-        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto space-y-6">
 
         {/* Results count */}
         {(searchQuery || activeCategory !== 'all') && (
@@ -267,7 +270,7 @@ export const ScenariosView: React.FC = () => {
                 
                 {/* Tags */}
                 <div className="flex flex-wrap gap-2 mt-auto">
-                  {video.videoTags.map(tag => (
+                  {(video.tags || []).map(tag => (
                     <span key={tag} className="text-[10px] font-bold text-gray-400 bg-white/5 border border-white/5 px-2 py-1 rounded-md">
                       {tag}
                     </span>
@@ -438,7 +441,7 @@ export const ScenariosView: React.FC = () => {
               </div>
               <p className="text-sm text-gray-400 leading-relaxed max-w-4xl">{activeVideo.description}</p>
               <div className="flex flex-wrap gap-2 mt-4">
-                {activeVideo.videoTags.map(tag => (
+                {(activeVideo.tags || []).map(tag => (
                   <span key={tag} className="text-[10px] font-bold text-gray-400 bg-white/5 border border-white/5 px-2.5 py-1 rounded-md">{tag}</span>
                 ))}
               </div>

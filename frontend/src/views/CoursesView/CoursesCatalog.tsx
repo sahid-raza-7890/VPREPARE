@@ -12,6 +12,7 @@ import { Sparkles, Layers } from 'lucide-react';
 
 interface CoursesCatalogProps {
   completedCount: number;
+  totalCount: number;
   onGoCatalog: () => void;
   onGoSchool: () => void;
   onGoIntermediate: () => void;
@@ -37,6 +38,7 @@ interface SearchResult {
 
 export const CoursesCatalog: React.FC<CoursesCatalogProps> = ({
   completedCount,
+  totalCount,
   onGoCatalog,
   onGoSchool,
   onGoIntermediate,
@@ -112,7 +114,7 @@ export const CoursesCatalog: React.FC<CoursesCatalogProps> = ({
         <div className="inline-flex w-fit items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-black text-white">
           <span>{completedCount}</span>
           <span className="text-gray-400">/</span>
-          <span>{COURSE_CATALOG.length} completed</span>
+          <span>{totalCount} completed</span>
         </div>
       </div>
 
@@ -254,57 +256,6 @@ export const CoursesCatalog: React.FC<CoursesCatalogProps> = ({
             ))}
           </div>
 
-          {/* 🚀 AI Generation Library Shelf */}
-          {dynamicCourses.length > 0 && (
-            <div className="animate-[slide-up-fade_0.6s_ease-out]">
-              <div className="flex items-center gap-3 mb-8">
-                 <div className="w-10 h-10 rounded-xl bg-brand/10 border border-brand/20 flex items-center justify-center text-brand">
-                   <Sparkles className="w-5 h-5" />
-                 </div>
-                 <div>
-                   <h3 className="text-xl font-black text-white uppercase tracking-tighter italic">AI Generation Library</h3>
-                   <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Community-Created Knowledge Matrices</p>
-                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {dynamicCourses.map((subject) => (
-                  <button
-                    key={subject.id}
-                    onClick={() => onSelectSubject?.(subject)}
-                    className="group relative flex flex-col p-6 rounded-[2rem] border border-white/5 bg-white/[0.02] hover:border-brand/40 hover:bg-brand/[0.02] transition-all text-left"
-                  >
-                    <div className="flex items-center gap-4 mb-5">
-                      <div className="w-14 h-14 rounded-2xl bg-white/5 flex items-center justify-center text-3xl group-hover:scale-110 transition-transform">
-                        {subject.icon}
-                      </div>
-                      <div>
-                         <div className="flex items-center gap-2 mb-1">
-                            <span className="px-2 py-0.5 rounded-md bg-brand/10 border border-brand/20 text-[8px] font-black text-brand uppercase tracking-widest">V2 Unit Link</span>
-                            {subject.isNew && <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-[8px] font-black text-emerald-400 uppercase tracking-widest">New</span>}
-                         </div>
-                         <h4 className="text-lg font-black text-white tracking-tight leading-tight">{subject.name}</h4>
-                      </div>
-                    </div>
-                    
-                    <p className="text-xs text-gray-500 line-clamp-2 mb-6 leading-relaxed">
-                       {subject.desc}
-                    </p>
-
-                    <div className="mt-auto flex items-center justify-between">
-                       <div className="flex items-center gap-4">
-                          <div className="flex items-center gap-1.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">
-                             <Layers className="w-3.5 h-3.5 text-brand" />
-                             {subject.units.length} Units
-                          </div>
-                       </div>
-                       <div className="text-[10px] font-black text-amber-400 uppercase tracking-[0.2em]">+{subject.pts} V</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       )}
     </div>

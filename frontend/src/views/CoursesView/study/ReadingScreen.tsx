@@ -4,10 +4,11 @@ import { simplifyTextWithAI } from '../../../lib/quizGenerator';
 import { useLesson } from '../../../hooks/useLesson';
 import { Mermaid } from '../../../components/shared/Mermaid';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useReadingTracker } from '../../../hooks/useReadingTracker';
+import { useUserStore } from '../../../store/userStore';
 import { UniversalVideoPlayer } from '../../../components/shared/UniversalVideoPlayer';
 import { Unit, Subject } from '../../../lib/courseCatalog';
 import ReactMarkdown from 'react-markdown';
+import { TierDictionary, Tier } from '../../../config/terminology';
 
 interface HighlightPopup {
   text: string;
@@ -47,22 +48,27 @@ export const ReadingScreen: React.FC<ReadingScreenProps> = ({
 }) => {
   const [hasReachedBottom, setHasReachedBottom] = useState(false);
   const [highlightPopup, setHighlightPopup] = useState<HighlightPopup | null>(null);
+  const [activeUnitIndex, setActiveUnitIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { setIsReadingMode } = useUserStore();
 
-  const tracker = useReadingTracker(sessionId);
+  const terms = useMemo(() => {
+    const tier: Tier = subject?.tier || 'intermediate';
+    return TierDictionary[tier];
+  }, [subject?.tier]);
 
   useEffect(() => {
-    if (sessionId) tracker.startTracking();
-    return () => tracker.stopTracking();
-  }, [sessionId]);
+    setIsReadingMode(true);
+    return () => setIsReadingMode(false);
+  }, [setIsReadingMode]);
 
   useEffect(() => {
     onEarningUpdate({
-      readingPts: tracker.readingPts,
-      verifiedMinutes: tracker.verifiedMinutes,
-      qualityScore: tracker.qualityScore,
+      readingPts: 0,
+      verifiedMinutes: 0,
+      qualityScore: 0,
     });
-  }, [tracker.readingPts, tracker.verifiedMinutes, tracker.qualityScore, onEarningUpdate]);
+  }, [onEarningUpdate]);
 
   useEffect(() => {
     if (!subject) return;
@@ -123,97 +129,140 @@ export const ReadingScreen: React.FC<ReadingScreenProps> = ({
     })) ?? []
   , [subject]);
 
-  if (!subject) return null;
+  if (!subject) {
+    return (
+      <div className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-[#050505] text-white p-6 text-center">
+
+        <div className="w-20 h-20 rounded-3xl bg-white/5 flex items-center justify-center text-4xl mb-6">⚠️</div>
+        <h2 className="text-2xl font-black mb-2 uppercase tracking-tight">Subject Missing</h2>
+        <p className="text-gray-500 text-sm mb-8 text-center max-w-xs leading-relaxed">We encountered a temporary issue while loading the curriculum. Please return to the dashboard and try again.</p>
+        <button onClick={onExit} className="bg-brand text-white px-10 py-4 rounded-2xl font-black text-xs uppercase tracking-widest transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-brand/20">
+          Return to Hub
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="absolute inset-0 z-[110] flex flex-col bg-[rgb(var(--bg-main))]">
-      <div className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-white/10 bg-[rgb(var(--bg-card))]/90 px-4 backdrop-blur">
-        <div className="flex min-w-0 items-center gap-3">
-          <button onClick={onExit} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white">←</button>
+    <div className="fixed inset-0 z-[110] flex flex-col bg-[#050505] text-white">
+
+      {/* IMPROVED HEADER */}
+      <div className="sticky top-0 z-20 flex h-20 items-center justify-between border-b border-white/10 bg-[rgb(var(--bg-card))]/90 px-6 backdrop-blur">
+        <div className="flex min-w-0 items-center gap-4">
+          <button onClick={onExit} className="p-2.5 rounded-xl border border-white/10 bg-white/5 text-white transition-all hover:bg-white/10 active:scale-95">
+             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+          <div className="h-8 w-[1px] bg-white/10" />
           <div className="min-w-0">
             <p className="truncate text-[10px] font-black uppercase tracking-[0.24em] text-brand">{domainLabel}</p>
             <p className="truncate text-sm font-black text-white">{subject.name}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          {tracker.isTracking && (
-            <div className="hidden sm:flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-2">
-              <span className="text-xs font-black text-emerald-400">+{tracker.readingPts} pts</span>
-            </div>
-          )}
-          <div className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-black text-white">
-            ⏱ {subject.units.reduce((acc, u) => acc + (u.estimated_minutes || 0), 0) || Math.floor(topicTimer / 60)} Min Read
-          </div>
+        
+          <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-[11px] font-black text-white uppercase tracking-widest">
+            ⏱ {(() => {
+              const activeUnit = subject?.units[activeUnitIndex];
+              const topicsArray = Array.isArray(activeUnit?.topics) ? activeUnit?.topics : activeUnit?.topicsList;
+              return topicsArray?.length ? topicsArray.length * 5 : 5;
+            })()}m
         </div>
       </div>
 
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-72 shrink-0 border-r border-white/10 bg-black/20 p-5 lg:block overflow-y-auto">
-          <div className="text-xs font-black uppercase tracking-[0.24em] text-gray-500">Unit Blueprint</div>
+          <div className="text-xs font-black uppercase tracking-[0.24em] text-gray-500">{terms.unit} Blueprint</div>
           <div className="mt-4 space-y-2">
             {subject.units.map((unit: Unit, index: number) => (
-              <div key={unit.name} className="rounded-2xl p-4 bg-white/5 border border-white/5">
-                <div className="text-[10px] font-black text-brand mb-1 uppercase tracking-widest">Unit {index + 1}</div>
-                <div className="text-sm font-black text-white mb-1">{unit.name}</div>
-                <div className="text-[10px] leading-relaxed text-gray-500">{unit.topics}</div>
+              <div key={unit.name} className={`rounded-2xl p-4 bg-white/5 border ${index === activeUnitIndex ? 'border-brand shadow-[0_0_15px_rgba(var(--brand-rgb),0.2)]' : 'border-white/5'}`}>
+                <div className="text-sm font-black text-white">{terms.unit} {index + 1}: {unit.name}</div>
               </div>
             ))}
           </div>
         </aside>
 
-        <div ref={containerRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto p-4 md:p-10">
+        <div ref={containerRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto p-4 md:p-10 select-text">
           <div className="mx-auto max-w-4xl space-y-16">
-            {unitDescriptions.map((unit: any) => (
-              <section key={unit.name} className="bg-white/[0.03] rounded-[3rem] border border-white/10 p-8 md:p-12">
+            {unitDescriptions.length > 0 && unitDescriptions[activeUnitIndex] ? (
+              <>
+              <section key={unitDescriptions[activeUnitIndex].name} className="bg-white/[0.03] rounded-[3rem] border border-white/10 p-8 md:p-12">
                  <div className="flex items-center gap-4 mb-10">
                    <div className="w-14 h-14 rounded-2xl bg-brand/20 flex items-center justify-center text-brand border border-brand/30 shadow-[0_0_20px_rgba(var(--brand-rgb),0.2)] shrink-0">
                      <Rocket className="w-7 h-7" />
                    </div>
                    <h2 className="text-3xl md:text-5xl font-black text-white leading-tight py-6 uppercase">
-                     {unit.name}
+                     {unitDescriptions[activeUnitIndex].name}
                    </h2>
                 </div>
                 
-                {unit.video_url && (
+                {unitDescriptions[activeUnitIndex].video_url && (
                   <div className="mb-10 group">
                     <UniversalVideoPlayer 
-                      url={unit.video_url} 
-                      title={`${subject.name} - ${unit.name}`}
-                      onPlay={() => tracker.setVideoPlaying(true)}
-                      onPause={() => tracker.setVideoPlaying(false)}
+                      url={unitDescriptions[activeUnitIndex].video_url} 
+                      title={`${subject.name} - ${unitDescriptions[activeUnitIndex].name}`}
                     />
                   </div>
                 )}
 
                 <p className="text-base leading-relaxed text-gray-400 mb-12 border-l-2 border-brand/20 pl-6 italic">
-                   {unit.details}
+                   {unitDescriptions[activeUnitIndex].details}
                 </p>
 
                 <div className="space-y-12">
-                   {unit.content_markdown ? (
+                   {unitDescriptions[activeUnitIndex].content_markdown ? (
                      <div className="prose prose-invert max-w-none prose-p:text-gray-300 prose-headings:text-white prose-strong:text-brand">
-                       <ReactMarkdown>{unit.content_markdown}</ReactMarkdown>
+                       <ReactMarkdown>{unitDescriptions[activeUnitIndex].content_markdown}</ReactMarkdown>
                      </div>
                    ) : (
-                     unit.topicsList?.map((topic: any, tIdx: number) => (
+                     unitDescriptions[activeUnitIndex].topicsList?.map((topic: any, tIdx: number) => (
                        <TopicRenderer key={tIdx} topic={topic} courseId={String(subject.id)} />
                      ))
                    )}
                 </div>
               </section>
-            ))}
+
+              <div className="flex justify-between items-center mt-8">
+                <button 
+                  disabled={activeUnitIndex === 0} 
+                  onClick={() => {
+                    setActiveUnitIndex(i => i - 1);
+                    containerRef.current?.scrollTo(0, 0);
+                  }}
+                  className="rounded-2xl bg-white/5 px-6 py-3 text-sm font-black text-white hover:bg-white/10 disabled:opacity-50"
+                >
+                  Previous Unit
+                </button>
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <button 
+                    onClick={onFinish}
+                    className="rounded-2xl bg-brand/20 border border-brand/50 px-6 py-3 text-sm font-black text-brand hover:bg-brand/30 transition-all text-center"
+                  >
+                    Take Unit Quiz
+                  </button>
+                  <button 
+                    disabled={activeUnitIndex === unitDescriptions.length - 1} 
+                    onClick={() => {
+                      setActiveUnitIndex(i => i + 1);
+                      containerRef.current?.scrollTo(0, 0);
+                    }}
+                    className="rounded-2xl bg-brand px-6 py-3 text-sm font-black text-white shadow-lg shadow-brand/20 hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 text-center"
+                  >
+                    Next Unit
+                  </button>
+                </div>
+              </div>
+              </>
+            ) : (
+              <div className="py-20 text-center flex flex-col items-center justify-center min-h-[50vh]">
+                <div className="w-24 h-24 rounded-full bg-white/5 flex items-center justify-center text-4xl mb-8 animate-pulse">📖</div>
+                <h3 className="text-2xl font-black text-white mb-3">{terms.unit} Under Construction</h3>
+                <p className="text-gray-500 text-sm max-w-sm leading-relaxed">The AI is still curating the perfect lessons for this module. Please explore other {terms.unit.toLowerCase()}s while we finish this up!</p>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* FOOTER ACTION */}
-      <div className="border-t border-white/10 bg-[rgb(var(--bg-card))]/90 p-4 backdrop-blur">
-        {(hasReachedBottom || topicTimer === 0) && (
-          <button onClick={onFinish} className="mx-auto block max-w-sm w-full rounded-2xl bg-brand px-6 py-4 text-sm font-black text-white shadow-lg shadow-brand/20 hover:scale-[1.02] active:scale-[0.98] transition-all">
-            Unlock Subject Quiz →
-          </button>
-        )}
-      </div>
+
 
       {/* AI INSIGHT OVERLAYS */}
       <AnimatePresence>

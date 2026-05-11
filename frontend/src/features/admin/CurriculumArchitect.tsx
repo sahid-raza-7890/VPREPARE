@@ -38,14 +38,16 @@ export function CurriculumArchitect({ onGenerateContent }: { onGenerateContent?:
     setStatus(mode === 'upload' ? 'uploading' : 'extracting');
     setError(null);
 
-    console.log(`🚀 Starting extraction in ${mode} mode...`);
+    console.log(`🚀 [CHECKPOINT 0] Starting extraction in ${mode} mode...`);
 
     try {
       const apiUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' 
         ? 'http://localhost:8080' 
         : (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
       
+      console.log(`🔍 [CHECKPOINT 1] Requesting Supabase Session...`);
       const { data: { session } } = await supabase.auth.getSession();
+      console.log(`✅ [CHECKPOINT 2] Session secured. Target API: ${apiUrl}/api/curriculum/extract`);
 
       let response;
       if (mode === 'upload') {
@@ -54,6 +56,7 @@ export function CurriculumArchitect({ onGenerateContent }: { onGenerateContent?:
         formData.append('subject', subject);
 
         setStatus('extracting');
+        console.log(`📡 [CHECKPOINT 3] Sending POST (FormData) request to backend...`);
         response = await fetch(`${apiUrl}/api/curriculum/extract`, {
           method: 'POST',
           headers: {
@@ -62,6 +65,7 @@ export function CurriculumArchitect({ onGenerateContent }: { onGenerateContent?:
           body: formData
         });
       } else {
+        console.log(`📡 [CHECKPOINT 3] Sending POST (JSON) request to backend...`);
         response = await fetch(`${apiUrl}/api/curriculum/extract`, {
           method: 'POST',
           headers: {
@@ -75,32 +79,27 @@ export function CurriculumArchitect({ onGenerateContent }: { onGenerateContent?:
         });
       }
 
+      console.log(`📥 [CHECKPOINT 4] Backend Responded! HTTP Status: ${response.status}`);
+      
       const data = await response.json();
-
-      console.log("📦 Extraction Response Debug:", {
-        status: response.status,
-        hasSyllabus: !!data.syllabus,
-        hasUnits: !!data.units,
-        fullTextLength: data.fullText?.length || 0,
-        data
-      });
+      console.log(`🧩 [CHECKPOINT 5] JSON Parsed successfully:`, data);
 
       if (!response.ok) {
         throw new Error(data.error || `Server Error (${response.status})`);
       }
 
-      console.log("✅ Extraction successful:", data);
-
       setExtractedSyllabus(data.syllabus);
       setExtractedText(data.fullText || (mode === 'text' ? rawText : '')); 
       setSourceFilePath(data.source_file_path || '');
       setStatus('success');
+      
     } catch (err: any) {
-      console.error("❌ Extraction failed:", err);
+      console.error("❌ [FATAL ERROR] Extraction failed:", err);
       setError(err.message || 'Something went wrong during extraction.');
       setStatus('error');
     } finally {
-      setIsLoading(false); // 🔥 CRITICAL FIX: Always kill loader
+      setIsLoading(false); 
+      console.log(`🏁 [CHECKPOINT 6] Process terminated. Loader killed.`);
     }
   };
 

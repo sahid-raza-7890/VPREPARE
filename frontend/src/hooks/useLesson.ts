@@ -25,7 +25,13 @@ export function useLesson(courseId: string | undefined, topicTitle: string | und
   const [isLoading, setIsLoading] = useState(false);
 
   const fetchLesson = async () => {
-    if (!courseId || !topicTitle) return;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(courseId));
+    if (!isUuid) {
+      setLesson(null);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     try {
       const { data, error } = await supabase
@@ -34,6 +40,7 @@ export function useLesson(courseId: string | undefined, topicTitle: string | und
         .eq('course_id', courseId)
         .eq('title', topicTitle)
         .maybeSingle();
+
 
       if (error) throw error;
       setLesson(data);
@@ -46,6 +53,9 @@ export function useLesson(courseId: string | undefined, topicTitle: string | und
 
   useEffect(() => {
     fetchLesson();
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(courseId));
+    if (!isUuid) return;
 
     // Subscribe to real-time updates for this specific topic
     const channel = supabase.channel(`lesson-${courseId}-${topicTitle}`)
@@ -64,6 +74,7 @@ export function useLesson(courseId: string | undefined, topicTitle: string | und
         }
       )
       .subscribe();
+
 
     return () => {
       supabase.removeChannel(channel);

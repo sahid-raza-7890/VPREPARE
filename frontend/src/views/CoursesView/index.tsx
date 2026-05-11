@@ -27,7 +27,7 @@ import { useDynamicCatalog } from '../../hooks/useDynamicCatalog';
 import type { CourseView } from './types';
 
 export const CoursesView: React.FC = () => {
-  const { all: dynamicSubjects } = useDynamicCatalog();
+  const { all: dynamicSubjects, totalCount } = useDynamicCatalog();
   const [view, setView] = useState<CourseView>('catalog');
   const [selectedClass, setSelectedClass] = useState<number | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
@@ -40,7 +40,7 @@ export const CoursesView: React.FC = () => {
   const [quizScore, setQuizScore] = useState(0);
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [topicTimer, setTopicTimer] = useState(300);
-  const [questionTimer, setQuestionTimer] = useState(45);
+  const [questionTimer, setQuestionTimer] = useState(15);
   const [qIdx, setQIdx] = useState(0);
   const [tabWarnings, setTabWarnings] = useState(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -58,7 +58,25 @@ export const CoursesView: React.FC = () => {
     setIsReadingMode,
   } = useUserStore();
 
-  const completedCount = completedUnits.filter((id) => COURSE_CATALOG.some((course) => course.id === id)).length;
+  const allCourses = useMemo(() => {
+    return [
+      ...SCHOOL_CATALOG.flatMap(c => c.subjects),
+      ...INTER_CATALOG.flatMap(g => [...g.years[1], ...g.years[2]]),
+      ...COLLEGE_CATALOG.flatMap(d => d.branches.flatMap(b => b.subjects)),
+      ...dynamicSubjects
+    ];
+  }, [dynamicSubjects]);
+
+  const completedCount = useMemo(() => {
+    return allCourses.filter(course => {
+      if (!course.units || course.units.length === 0) return false;
+      return course.units.every((unit: any) => {
+        // Handle both static unit names and dynamic unit IDs
+        const unitId = unit.id || unit.name; 
+        return completedUnits.includes(unitId);
+      });
+    }).length;
+  }, [allCourses, completedUnits]);
 
   useEffect(() => {
     setIsReadingMode(['pre-ad', 'reading', 'quiz', 'post-ad'].includes(view));
@@ -124,23 +142,30 @@ export const CoursesView: React.FC = () => {
 
     // Create a study session in Supabase
     let newSessionId: string | null = null;
-    if (user?.id) {
+    if (user?.id && selectedSubject) {
       try {
-        const { data } = await supabase.from('study_sessions').insert({
-          user_id: user.id,
-          course_id: selectedSubject.id,
-          start_time: new Date().toISOString(),
-        }).select('id').single();
-        if (data?.id) newSessionId = data.id;
+        // Validate if subject ID is a UUID (for DB courses) or integer (for hardcoded)
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(selectedSubject.id));
+        
+        if (isUuid) {
+          const { data } = await supabase.from('study_sessions').insert({
+            user_id: user.id,
+            course_id: selectedSubject.id,
+            start_time: new Date().toISOString(),
+          }).select('id').single();
+          if (data?.id) newSessionId = data.id;
+        } else {
+          console.log('Skipping study_sessions insert for hardcoded course:', selectedSubject.id);
+        }
       } catch (e) {
         console.error('Failed to create study session:', e);
       }
     }
+
     setSessionId(newSessionId);
     setEarningData({ readingPts: 0, verifiedMinutes: 0, qualityScore: 0 });
 
-    setAdCountdown(6);
-    setView('pre-ad');
+    setView('reading');
   };
 
   const markCurrentSubjectComplete = (score: number) => {
@@ -161,6 +186,7 @@ export const CoursesView: React.FC = () => {
       {view === 'catalog' && (
         <CoursesCatalog
           completedCount={completedCount}
+          totalCount={totalCount}
           onGoCatalog={() => setView('catalog')}
           onGoSchool={() => setView('school-classes')}
           onGoIntermediate={() => setView('inter-groups')}
@@ -246,6 +272,7 @@ export const CoursesView: React.FC = () => {
           selectedBranch={selectedBranch}
           onGoCatalog={() => setView('catalog')}
           onGoCollege={() => setView('college-degrees')}
+          onGoDegree={() => setView('college-branches')}
           onSelectSubject={(subject) => {
             setSelectedSubject(subject);
             setView('syllabus');
