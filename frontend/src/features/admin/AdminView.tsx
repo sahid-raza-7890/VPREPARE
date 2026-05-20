@@ -388,7 +388,7 @@ export const AdminView: React.FC = () => {
                        <Video className="w-3.5 h-3.5" /> Unit Video Management
                     </h5>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {course.units?.sort((a: any, b: any) => a.unit_number - b.unit_number).map((unit: any, idx: number) => (
+                      {course.units?.sort((a: any, b: any) => a.unit_number - b.unit_number).map((unit: any) => (
                         <div key={unit.id} className="bg-black/40 border border-white/5 rounded-2xl p-5 space-y-4">
                           <div className="flex justify-between items-start">
                             <div>

@@ -21,7 +21,7 @@ export const PostAdScreen: React.FC<PostAdScreenProps> = ({
   addPoints,
   onDone,
 }) => {
-  const rewardAppliedRef = useRef<number | null>(null);
+  const rewardAppliedRef = useRef<string | number | null>(null);
 
   useEffect(() => {
     if (view !== 'post-ad') return undefined;

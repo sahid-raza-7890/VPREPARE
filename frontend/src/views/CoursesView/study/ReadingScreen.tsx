@@ -33,20 +33,15 @@ const parseTimeToSeconds = (time: string) => {
   return hours * 3600 + minutes * 60 || 300;
 };
 
-const formatTime = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-
 
 export const ReadingScreen: React.FC<ReadingScreenProps> = ({
   subject,
   domainLabel,
   setTopicTimer,
-  topicTimer,
-  sessionId,
   onEarningUpdate,
   onExit,
   onFinish,
 }) => {
-  const [hasReachedBottom, setHasReachedBottom] = useState(false);
   const [highlightPopup, setHighlightPopup] = useState<HighlightPopup | null>(null);
   const [activeUnitIndex, setActiveUnitIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -115,12 +110,6 @@ export const ReadingScreen: React.FC<ReadingScreenProps> = ({
     }
   };
 
-  const handleScroll = () => {
-    const node = containerRef.current;
-    if (node && node.scrollTop + node.clientHeight >= node.scrollHeight - 24) {
-      setHasReachedBottom(true);
-    }
-  };
 
   const unitDescriptions = useMemo(() => 
     subject?.units.map((unit: Unit) => ({
@@ -180,7 +169,7 @@ export const ReadingScreen: React.FC<ReadingScreenProps> = ({
           </div>
         </aside>
 
-        <div ref={containerRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto p-4 md:p-10 select-text">
+        <div ref={containerRef} className="min-h-0 flex-1 overflow-y-auto p-4 md:p-10 select-text">
           <div className="mx-auto max-w-4xl space-y-16">
             {unitDescriptions.length > 0 && unitDescriptions[activeUnitIndex] ? (
               <>

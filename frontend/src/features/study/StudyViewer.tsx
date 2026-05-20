@@ -4,6 +4,9 @@ import {
   ArrowLeft, Menu, X, 
   Terminal, BookOpen, ChevronRight, Zap, Play 
 } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import { useBehavioralTracking } from '../../hooks/useBehavioralTracking';
+import { supabase } from '../../lib/supabase';
 
 interface Course {
   id: string;

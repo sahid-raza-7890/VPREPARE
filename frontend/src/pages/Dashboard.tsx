@@ -30,7 +30,7 @@ export default function DashboardLayout({ onLogout }: { onLogout: () => void }) 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
-  const { streakDays, weeklyData, isReadingMode } = useUserStore();
+  const { streakDays, isReadingMode } = useUserStore();
   const isAdmin = useIsAdmin();
   useRealtimeBroadcaster();
 

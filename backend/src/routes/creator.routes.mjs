@@ -1,288 +1,45 @@
 import { geminiModel } from '../config/gemini.mjs';
-import { generateAI } from '../services/aiOrchestrator.mjs';
+import { generateAI, metrics as orchestratorMetrics, providerHealth } from '../services/aiOrchestrator.mjs';
+import { metrics } from '../workers/generationWorker.mjs';
 
 /**
  * AI Creator Backend Service
  * Core pipeline for generating course modules and questions with resilience
  */
 export function registerCreatorRoutes({ app, supabaseAdmin, authGuard }) {
+    const adminGuard = async (req, res, next) => {
+        try {
+            const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', req.user.id).single();
+            if (profile?.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+            next();
+        } catch (err) {
+            res.status(403).json({ error: 'Forbidden' });
+        }
+    };
+
+    const adminActionThrottle = async (userId, actionName, limit = 20) => {
+        const oneHourAgo = new Date(Date.now() - 3600000).toISOString();
+        const { count } = await supabaseAdmin
+            .from('admin_actions')
+            .select('*', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .eq('action', actionName)
+            .gte('created_at', oneHourAgo);
+        
+        if (count && count >= limit) {
+            throw new Error(`Admin rate limit exceeded for ${actionName}. Max ${limit}/hour.`);
+        }
+    };
 
     const model = geminiModel;
-
-    /**
-     * Helper: retry with TRUE exponential backoff
-     * 429 errors: 30s → 60s → 120s (doubles each time)
-     * Other errors: 10s → 20s → 30s (linear)
-     */
-    async function withRetry(fn, maxRetries = 3) {
-        let delay = 30000; // Start at 30s for rate limits
-
-        for (let attempt = 1; attempt <= maxRetries; attempt++) {
-            try {
-                return await fn();
-            } catch (err) {
-                const is429 = err?.status === 429 
-                    || err?.message?.includes('429') 
-                    || err?.message?.includes('RESOURCE_EXHAUSTED')
-                    || err?.message?.includes('quota');
-
-                if (is429) {
-                    if (attempt >= maxRetries) {
-                        // Tag the error so callers can detect quota exhaustion
-                        err.isQuotaExhausted = true;
-                        throw err;
-                    }
-                    console.warn(`⚠️ [Retry] RATE LIMITED (attempt ${attempt}/${maxRetries}). Sleeping ${delay / 1000}s...`);
-                    await new Promise(res => setTimeout(res, delay));
-                    delay *= 2; // True exponential: 30s → 60s → 120s
-                } else {
-                    // Non-rate-limit errors: shorter backoff, still retry
-                    if (attempt >= maxRetries) throw err;
-                    const shortDelay = 10000 * attempt;
-                    console.warn(`⚠️ [Retry] Attempt ${attempt} failed. Retrying in ${shortDelay / 1000}s...`);
-                    await new Promise(res => setTimeout(res, shortDelay));
-                }
-            }
-        }
-    }
-
-    /**
-     * generates detailed lesson content in Markdown format for a specific module
-     * GROUNDED: Uses source_material to prevent hallucinations
-     */
-    const generateModuleContent = async (courseId, mod, sourceMaterial) => {
-        const prompt = `
-You are a senior software engineering professor writing a high-quality textbook.
-
-CONTEXT:
-Topics: ${mod.topics?.map(t => t.topic_title).join(', ') || 'General overview'}
-Source Material: ${sourceMaterial.substring(0, 50000)}
-
-INSTRUCTIONS:
-
-EXPERT PERMISSION:
-The provided source material is only a skeletal syllabus.
-You are REQUIRED to use your internal expert knowledge to deeply expand each topic.
-
-DEPTH REQUIREMENT:
-- Write 300+ words PER topic
-- Minimum 3–4 paragraphs per topic
-- Explain:
-  • What it is
-  • How it works
-  • Why it matters
-  • Real-world engineering examples
-
-STYLE:
-- Clear, structured, professional
-- Use headings (##, ###)
-- Use bullet points where useful
-- No fluff, no repetition
-
-OUTPUT FORMAT (STRICT):
-- Output PURE MARKDOWN ONLY
-- DO NOT return JSON
-- DO NOT wrap in code blocks
-
-FINAL LINE (MANDATORY):
-At the VERY END append:
-[MINUTES: X]
-
-Where X = estimated reading time in minutes.
-        `;
-
-
-        console.log(`[AI Creator] [Gemini] Generating module content: ${mod.module_title}`);
-        const rawResponse = await withRetry(async () => {
-            const result = await model.generateContent(prompt);
-            const response = await result.response;
-            return response.text().trim();
-        });
-
-        // 🔍 Extract reading time
-        const minutesMatch = rawResponse.match(/\[MINUTES:\s*(\d+)\]/i);
-        const estimated_minutes = minutesMatch ? parseInt(minutesMatch[1]) : 15;
-
-        // 🧹 Clean markdown (remove minutes tag)
-        const markdown = rawResponse.replace(/\[MINUTES:\s*\d+\]/gi, '').trim();
-
-        if (markdown.length < 1000) {
-            console.warn("⚠️ Weak content generated, retrying or flagged for review...");
-        }
-
-        return { markdown, estimated_minutes };
-    };
-
-    /**
-     * generates a question pool (20 MCQs) for a specific module with strict JSON enforcement
-     */
-    const generateQuestions = async (courseId, mod, moduleContent) => {
-        const prompt = `
-            You are an Assessment Specialist for VPREPARE.
-            Generate EXACTLY 20 multiple choice questions based on the following lesson content.
-
-            LESSON CONTENT:
-            ${moduleContent.substring(0, 4000)} -- Truncated for context efficiency
-
-            STRICT OUTPUT RULES:
-            1. Return ONLY a valid JSON array of objects.
-            2. Each object MUST contain:
-               - "question_text": The question (string)
-               - "options": An object with keys "A", "B", "C", "D".
-               - "correct_answer": A single letter ("A", "B", "C", or "D") matching the correct option key.
-               - "difficulty": One of "easy", "medium", or "hard".
-            3. Distribution: ~7 easy, ~7 medium, ~6 hard.
-            4. NO Markdown formatting (no \`\`\`json blocks).
-            5. NO extra text, explanations, or commentary.
-        `;
-
-        const rawText = await withRetry(async () => {
-            const result = await model.generateContent(prompt);
-            const response = await result.response;
-            return response.text().trim();
-        });
-        
-        // Clean markdown blocks if AI ignored the "no markdown" rule
-        const cleanedText = rawText.replace(/```json|```/g, '').trim();
-
-        try {
-            const questions = JSON.parse(cleanedText);
-            if (!Array.isArray(questions)) throw new Error("AI did not return an array");
-            if (questions.length !== 20) throw new Error(`AI returned ${questions.length} questions instead of 20`);
-
-            return questions.map(q => {
-                const hasFields = q.question_text && q.options && typeof q.options === 'object' && q.correct_answer && q.difficulty;
-                const validOptions = Object.keys(q.options || {}).length === 4;
-                const validDifficulty = ['easy', 'medium', 'hard'].includes(q.difficulty);
-                
-                if (!hasFields || !validOptions || !validDifficulty) {
-                    throw new Error("Invalid AI question format in module results");
-                }
-                return q;
-            });
-        } catch (err) {
-            console.error(`[AI Creator] JSON Parse/Validation Failed for module "${mod.module_title}":`, err.message);
-            throw err; 
-        }
-    };
-
-    /**
-     * handles the heavy lifting of generation in the background
-     */
-    const runGenerationPipeline = async (courseId, userId) => {
-        console.log(`[AI Creator] STARTING pipeline for: ${courseId}`);
-        
-        try {
-            // STEP 0: Set status to processing
-            await supabaseAdmin
-                .from('courses')
-                .update({ generation_status: 'processing' })
-                .eq('id', courseId);
-
-            // 1. Fetch Course & Source Material
-            const { data: course, error: fetchError } = await supabaseAdmin
-                .from('courses')
-                .select('title, syllabus_json, source_material')
-                .eq('id', courseId)
-                .single();
-
-            if (fetchError || !course) throw new Error(`Course not found: ${courseId}`);
-            
-            const sourceMaterial = course.source_material || "";
-            if (sourceMaterial.length < 100) {
-                console.warn(`[AI Creator] Warning: Insufficient source material (${sourceMaterial.length} chars). Falling back to syllabus-only context.`);
-                // We don't throw anymore to prevent fatal pipeline failure
-            }
-
-            const syllabus = course.syllabus_json;
-            if (!syllabus || !syllabus.modules) throw new Error("Syllabus data missing");
-
-            console.log(`[AI Creator] Progress: Source material verified (${sourceMaterial.length} chars)`);
-
-            // 2. RESILIENT LOOP: Process each module
-            for (const mod of syllabus.modules) {
-                const moduleNumber = mod.module_number || mod.order;
-                
-                try {
-                    console.log(`[AI Creator] [${moduleNumber}/${syllabus.modules.length}] Generating module: ${mod.module_title}`);
-
-                    // STEP A: Generate Grounded Lesson Content
-                    const { markdown, estimated_minutes } = await generateModuleContent(courseId, mod, sourceMaterial);
-                    
-                    console.log(`[AI Creator] Saving unit content to V2 'units' table...`);
-                    const { data: savedUnit, error: unitError } = await supabaseAdmin
-                        .from('units')
-                        .insert({
-                            course_id: courseId,
-                            title: mod.module_title,
-                            content_markdown: markdown,
-                            estimated_minutes: estimated_minutes,
-                            unit_number: moduleNumber,
-                            status: 'generating' // Temporary status
-                        })
-                        .select()
-                        .single();
-
-                    if (unitError) {
-                        console.error("❌ Creator: Unit Insert Error:", unitError);
-                        throw unitError;
-                    }
-
-                    // STEP B: Generate Questions (Also technically grounded via markdown)
-                    console.log(`[AI Creator] Generating 20 MCQs for unit: ${mod.module_title}...`);
-                    const questions = await generateQuestions(courseId, mod, markdown);
-
-                    console.log(`[AI Creator] Finalizing unit with quiz data...`);
-                    const { error: updateError } = await supabaseAdmin
-                        .from('units')
-                        .update({
-                            quiz_json: questions || [],
-                            status: 'generated'
-                        })
-                        .eq('id', savedUnit.id);
-
-                    if (updateError) {
-                        console.error("❌ Creator: Unit Update Error:", updateError);
-                        throw updateError;
-                    }
-
-                } catch (moduleErr) {
-                    console.error(`[AI Creator] MODULE GENERATION FAILED:`, {
-                        module: mod.module_title,
-                        error: moduleErr.message
-                    });
-                    // Continue to next module
-                }
-            }
-
-            // Final Update: Set status to ready_for_review (MANUAL PUBLISHING ONLY)
-            const { error: finalError } = await supabaseAdmin
-                .from('courses')
-                .update({ 
-                    generation_status: 'ready_for_review',
-                    status: 'draft' // EXPLICIT DRAFT ENFORCEMENT
-                })
-                .eq('id', courseId);
-                
-            if (finalError) throw finalError;
-
-            console.log(`[AI Creator] Pipeline completed successfully for ${courseId}`);
-
-        } catch (error) {
-            console.error('[AI Creator] FATAL FAILURE:', error);
-            await supabaseAdmin
-                .from('courses')
-                .update({ generation_status: 'failed' })
-                .eq('id', courseId);
-        }
-    };
+    const queueCooldowns = new Map();
 
     /**
      * Endpoint: Queue units for background generation (PHASE 2 FACTORY - ASYNC)
      * POST /api/creator/queue-units
      */
-    app.post('/api/creator/queue-units', authGuard, async (req, res) => {
-        const { course_id } = req.body;
+    app.post('/api/creator/queue-units', authGuard, adminGuard, async (req, res) => {
+        const { course_id, priority = 0, idempotency_key } = req.body;
         const user_id = req.user.id;
 
         try {
@@ -290,23 +47,85 @@ Where X = estimated reading time in minutes.
                 return res.status(400).json({ error: 'Missing course_id' });
             }
 
-            const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user_id).single();
-            if (profile?.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+            // 1. Per-Admin Rate Limit (20 requests per hour)
+            const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+            const { count: recentActions } = await supabaseAdmin
+                .from('admin_actions')
+                .select('*', { count: 'exact', head: true })
+                .eq('user_id', user_id)
+                .eq('action', 'queue')
+                .gte('created_at', oneHourAgo);
+
+            if (recentActions && recentActions >= 20) {
+                return res.status(429).json({ error: "Hourly quota exceeded (Max 20 queues per hour per admin)" });
+            }
+
+            // 2. Course Size Limit (Max 30 units)
+            const { data: totalUnits, error: unitError } = await supabaseAdmin
+                .from('units')
+                .select('id')
+                .eq('course_id', course_id);
+            
+            if (unitError || (totalUnits && totalUnits.length > 30)) {
+                return res.status(400).json({ error: "Course too large (Max 30 units for beta processing)" });
+            }
+
+            // 3. Idempotency Check (Prevents double clicks)
+            if (idempotency_key) {
+                const { data: existingAction } = await supabaseAdmin
+                    .from('admin_actions')
+                    .select('id')
+                    .eq('metadata->>idempotency_key', idempotency_key)
+                    .single();
+                if (existingAction) return res.json({ success: true, message: "Duplicate request ignored" });
+            }
+
+            // Log Action
+            await supabaseAdmin.from('admin_actions').insert({
+                user_id,
+                action: 'queue',
+                course_id,
+                metadata: { idempotency_key }
+            });
+
+            // 0a. Backpressure Control (Limit total pending jobs)
+            const { count: pendingJobs } = await supabaseAdmin
+                .from('generation_jobs')
+                .select('*', { count: 'exact', head: true })
+                .eq('status', 'pending');
+            
+            if (pendingJobs > 100) {
+                return res.status(429).json({ error: "System queue overloaded. Please try again later." });
+            }
+
+            // 0b. Rate Limit Guard (10s per course)
+            const lastRun = queueCooldowns.get(course_id);
+            if (lastRun && Date.now() - lastRun < 10000) {
+              return res.status(429).json({ error: "Generation cooldown active. Please wait 10s." });
+            }
+            queueCooldowns.set(course_id, Date.now());
+
+            console.log(`[ADMIN] User ${user_id} requested generation for Course ${course_id}`);
 
             // 1. Fetch all units for the course
-            const { data: units, error: unitsErr } = await supabaseAdmin
+            const { data: pendingUnits, error: pendingUnitsErr } = await supabaseAdmin
                 .from('units')
                 .select('id')
                 .eq('course_id', course_id)
                 .neq('status', 'generated');
 
-            if (unitsErr) throw unitsErr;
-            if (!units || units.length === 0) {
+            if (pendingUnitsErr) throw pendingUnitsErr;
+            if (!pendingUnits || pendingUnits.length === 0) {
                 return res.json({ message: "No pending units to generate." });
             }
 
+            // 1b. Safety: Course Size Limit (Abuse protection - Step 2 Beta Soft Limit)
+            if (pendingUnits.length > 30) {
+                return res.status(400).json({ error: "Course too large for Beta (Max 30 units per course)." });
+            }
+
             // 2. Prevent Duplicate Jobs (Find existing pending/running)
-            const unitIds = units.map(u => u.id);
+            const unitIds = pendingUnits.map(u => u.id);
             const { data: existing } = await supabaseAdmin
                 .from('generation_jobs')
                 .select('unit_id')
@@ -315,13 +134,16 @@ Where X = estimated reading time in minutes.
 
             const existingIds = new Set((existing || []).map(j => j.unit_id));
 
-            // 3. Filter and format new jobs
-            const newJobs = units
+            // 3. Filter and format new jobs (Priority Clamping)
+            const safePriority = Math.min(10, Math.max(0, parseInt(priority) || 0));
+
+            const newJobs = pendingUnits
                 .filter(u => !existingIds.has(u.id))
                 .map(u => ({
                     course_id,
                     unit_id: u.id,
-                    status: 'pending'
+                    status: 'pending',
+                    priority: safePriority
                 }));
 
             if (newJobs.length === 0) {
@@ -334,11 +156,9 @@ Where X = estimated reading time in minutes.
                 .insert(newJobs);
 
             if (insertErr) {
-               // Ignore unique constraint violations gracefully
                if (insertErr.code !== '23505') throw insertErr;
             }
 
-            // Mark course as processing
             await supabaseAdmin.from("courses").update({ generation_status: "processing" }).eq("id", course_id);
             
             console.log(`[Queue] Successfully queued ${newJobs.length} units for Course ${course_id}`);
@@ -351,28 +171,253 @@ Where X = estimated reading time in minutes.
     });
 
     /**
+     * Endpoint: Retry Failed Units
+     * POST /api/creator/retry-failed
+     */
+    app.post('/api/creator/retry-failed', authGuard, adminGuard, async (req, res) => {
+        const { course_id } = req.body;
+        const user_id = req.user.id;
+
+        try {
+            if (!course_id) return res.status(400).json({ error: "Missing course_id" });
+
+            console.log(`[ADMIN] User ${user_id} triggered Retry Failed for Course ${course_id}`);
+
+            await supabaseAdmin.from('admin_actions').insert({
+                user_id,
+                action: 'retry',
+                course_id
+            });
+
+            await supabaseAdmin
+                .from('generation_jobs')
+                .update({ status: 'pending', attempts: 0, next_retry_at: new Date().toISOString() })
+                .eq('course_id', course_id)
+                .eq('status', 'failed');
+
+            await supabaseAdmin
+                .from('units')
+                .update({ status: 'pending' })
+                .eq('course_id', course_id)
+                .eq('status', 'failed');
+
+            await supabaseAdmin.from("courses").update({ generation_status: "processing" }).eq("id", course_id);
+
+            res.json({ success: true });
+        } catch (err) {
+            console.error("❌ Retry Error:", err.message);
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * Endpoint: Clear Stuck Jobs (Emergency Reset)
+     * POST /api/creator/clear-stuck
+     */
+    app.post('/api/creator/clear-stuck', authGuard, adminGuard, async (req, res) => {
+        try {
+            console.log(`[ADMIN] User ${req.user.id} triggered Emergency Clear Stuck Jobs`);
+
+            await supabaseAdmin.from('admin_actions').insert({
+                user_id: req.user.id,
+                action: 'clear',
+            });
+
+            const { data, error } = await supabaseAdmin
+                .from('generation_jobs')
+                .update({ status: 'pending' })
+                .eq('status', 'running')
+                .select('id');
+
+            if (error) throw error;
+            res.json({ success: true, cleared: data?.length || 0 });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * Endpoint: Get Metrics
+     * GET /api/creator/metrics
+     */
+    app.get('/api/creator/metrics', authGuard, adminGuard, async (req, res) => {
+        try {
+            const uptime = Math.floor((Date.now() - metrics.startTime) / 1000);
+            const avgTime = metrics.jobsProcessed > 0 
+                ? Math.round(metrics.totalGenerationTimeMs / metrics.jobsProcessed / 1000) 
+                : 0;
+
+            // Import AI Orchestrator metrics
+            const aiMetrics = orchestratorMetrics;
+            
+            // REAL COST ENGINE
+            const COST = { Gemini: 0.000, OpenRouter: 0.000, Ollama: 0.000 };
+            const realCostUsd = (aiMetrics.geminiRequests * COST.Gemini) + (aiMetrics.openrouterRequests * COST.OpenRouter);
+            const avgCostPerRequest = 0.0005; // Base heuristic for savings
+            const estimatedSaved = (aiMetrics.cacheHits * avgCostPerRequest).toFixed(4);
+
+            // Fetch System State
+            const { data: stateData } = await supabaseAdmin.from('system_state').select('value').eq('key', 'ai_enabled').single();
+            const aiEnabled = stateData?.value !== 'false';
+
+            // 💰 COST ENGINE UPGRADE (Step 5)
+            const coursesCount = await supabaseAdmin.from('courses').select('id', { count: 'exact', head: true });
+            const unitsCount = await supabaseAdmin.from('units').select('id', { count: 'exact', head: true });
+            
+            const costPerCourse = coursesCount.count ? (realCostUsd / coursesCount.count).toFixed(3) : 0;
+            const avgCostPerUnit = unitsCount.count ? (realCostUsd / unitsCount.count).toFixed(4) : 0;
+
+            const successCount = metrics.successHistory.filter(s => s === true).length;
+            const successRate = metrics.successHistory.length > 0 
+                ? (successCount / metrics.successHistory.length) * 100 
+                : 100;
+
+            const failuresByType = {
+              QUOTA: metrics.errors.quota,
+              TIMEOUT: metrics.errors.timeout,
+              INVALID_KEY: metrics.errors.invalid_key,
+              NETWORK: metrics.errors.network,
+              EMPTY_RESPONSE: metrics.errors.empty_response,
+              LOW_QUALITY: metrics.errors.low_quality,
+              PROVIDER_DOWN: metrics.errors.provider_down,
+              UNKNOWN: metrics.errors.unknown
+            };
+
+            // Check Worker Health & Throughput (Step 1 & 2)
+            const { data: workers } = await supabaseAdmin
+              .from('worker_health')
+              .select('*')
+              .gte('last_seen', new Date(Date.now() - 60000).toISOString());
+            
+            let workerStatus = (workers && workers.length > 0) ? 'HEALTHY' : 'CRITICAL';
+            
+            // Throughput check: No job completed in 120s?
+            const { count: pendingCount } = await supabaseAdmin.from('generation_jobs').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+            const hasRecentThroughput = workers?.some(w => w.last_job_at && new Date(w.last_job_at).getTime() > Date.now() - 120000);
+            
+            if (workerStatus === 'HEALTHY' && pendingCount > 0 && !hasRecentThroughput) {
+              workerStatus = 'DEGRADED';
+            }
+
+            res.json({
+                ...metrics,
+                success_rate: successRate.toFixed(1),
+                ai_enabled: aiEnabled,
+                worker_system_status: workerStatus,
+                real_api_calls: aiMetrics.geminiRequests + aiMetrics.openrouterRequests,
+                failures_by_type: failuresByType,
+                avg_duration: avgTime,
+                estimated_cost_usd: realCostUsd.toFixed(4),
+                estimated_savings_usd: estimatedSaved,
+                effective_cost_per_unit: metrics.jobsProcessed > 0 ? (realCostUsd / metrics.jobsProcessed).toFixed(4) : 0,
+                ai_orchestrator: {
+                  ...aiMetrics,
+                  cost_per_course: costPerCourse,
+                  avg_cost_per_unit: avgCostPerUnit
+                },
+                uptime_seconds: uptime,
+                jobs_per_minute: metrics.jobsProcessed > 0 ? (metrics.jobsProcessed / (uptime / 60)).toFixed(2) : 0
+            });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * Endpoint: Provider Health (Step 2 Visibility)
+     * GET /api/creator/provider-health
+     */
+    app.get('/api/creator/provider-health', authGuard, adminGuard, async (req, res) => {
+        try {
+            const health = {};
+            for (const [name, data] of Object.entries(providerHealth)) {
+                const now = Date.now();
+                const disabled = data.disabledUntil && now < data.disabledUntil;
+                health[name] = {
+                    status: disabled ? 'cooling_down' : data.status,
+                    minutes_left: disabled ? Math.ceil((data.disabledUntil - now) / 60000) : 0,
+                    failures: data.failures.length,
+                    avg_response_ms: data.responseTimes.length > 0 
+                        ? Math.round(data.responseTimes.reduce((a, b) => a + b, 0) / data.responseTimes.length)
+                        : 0
+                };
+            }
+            res.json(health);
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * Endpoint: Emergency Stop (Disable AI Globally)
+     * POST /api/creator/emergency-stop
+     */
+    app.post('/api/creator/emergency-stop', authGuard, adminGuard, async (req, res) => {
+        try {
+            await supabaseAdmin.from('system_state').upsert({ key: 'ai_enabled', value: 'false' });
+            await supabaseAdmin.from('admin_actions').insert({ user_id: req.user.id, action: 'emergency_stop' });
+            res.json({ success: true, message: "AI Pipeline DISABLED" });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * Endpoint: Resume AI Pipeline
+     * POST /api/creator/resume
+     */
+    app.post('/api/creator/resume', authGuard, adminGuard, async (req, res) => {
+        try {
+            await supabaseAdmin.from('system_state').upsert({ key: 'ai_enabled', value: 'true' });
+            await supabaseAdmin.from('admin_actions').insert({ user_id: req.user.id, action: 'resume' });
+            res.json({ success: true, message: "AI Pipeline ENABLED" });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * Endpoint: Reset Course (Hard clear jobs/units)
+     * POST /api/creator/reset-course/:id
+     */
+    app.post('/api/creator/reset-course/:id', authGuard, adminGuard, async (req, res) => {
+        const course_id = req.params.id;
+        try {
+            await supabaseAdmin.from('generation_jobs').delete().eq('course_id', course_id);
+            await supabaseAdmin.from('units').update({ status: 'pending', content_markdown: null, quiz_json: null }).eq('course_id', course_id);
+            await supabaseAdmin.from('courses').update({ generation_status: 'draft' }).eq('id', course_id);
+            await supabaseAdmin.from('admin_actions').insert({ user_id: req.user.id, action: 'reset_course', course_id });
+            res.json({ success: true, message: "Course reset successfully" });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
      * Endpoint: Get Job Visibility Stats
      * GET /api/creator/jobs/:course_id
      */
     app.get('/api/creator/jobs/:course_id', authGuard, async (req, res) => {
         try {
             const { course_id } = req.params;
-            
-            // Note: In Supabase/PostgREST we can't do a GROUP BY count directly easily with the JS client
-            // We fetch all statuses and count them in memory since it's just a few rows per course
-            const { data: jobs, error } = await supabaseAdmin
+            const { data: units, error: unitError } = await supabaseAdmin
+                .from('units')
+                .select('status')
+                .eq('course_id', course_id);
+
+            if (unitError) throw unitError;
+
+            const { data: jobs } = await supabaseAdmin
                 .from('generation_jobs')
                 .select('status')
                 .eq('course_id', course_id);
 
-            if (error) throw error;
-
             const stats = {
-                total: jobs.length,
-                completed: jobs.filter(j => j.status === 'completed').length,
-                running: jobs.filter(j => j.status === 'running').length,
-                pending: jobs.filter(j => j.status === 'pending').length,
-                failed: jobs.filter(j => j.status === 'failed').length
+                total: units.length,
+                completed: units.filter(u => u.status === 'generated').length,
+                running: (jobs || []).filter(j => j.status === 'running').length,
+                pending: units.filter(u => u.status === 'pending').length,
+                failed: units.filter(u => u.status === 'failed').length
             };
 
             res.json(stats);
@@ -382,4 +427,112 @@ Where X = estimated reading time in minutes.
         }
     });
 
+    /**
+     * Endpoint: Worker Health (Global Heartbeat)
+     * GET /api/creator/worker-health
+     */
+    app.get('/api/creator/worker-health', authGuard, adminGuard, async (req, res) => {
+        try {
+            const { data, error } = await supabaseAdmin.from('generation_jobs').select('status');
+            if (error) throw error;
+
+            const stats = {
+                pending: data.filter(j => j.status === 'pending').length,
+                running: data.filter(j => j.status === 'running').length,
+                completed: data.filter(j => j.status === 'completed').length,
+                failed: data.filter(j => j.status === 'failed').length,
+            };
+
+            res.json(stats);
+        } catch (err) {
+            console.error("❌ Worker Health Error:", err);
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * Endpoint: Job Trace (Step 5 Debuggability)
+     * GET /api/creator/job/:request_id
+     */
+    app.get('/api/creator/job/:request_id', authGuard, adminGuard, async (req, res) => {
+        try {
+            const { data, error } = await supabaseAdmin
+                .from('generation_jobs')
+                .select('*')
+                .eq('request_id', req.params.request_id)
+                .single();
+            if (error) throw error;
+            res.json(data);
+        } catch (err) {
+            res.status(404).json({ error: 'Job trace not found' });
+        }
+    });
+
+    /**
+     * Endpoint: Force Mark Completed (Step 7 Override)
+     * POST /api/creator/force-complete/:unit_id
+     */
+    app.post('/api/creator/force-complete/:unit_id', authGuard, adminGuard, async (req, res) => {
+        try {
+            await adminActionThrottle(req.user.id, 'force_complete', 10);
+            const { unit_id } = req.params;
+            const { reason } = req.body;
+            
+            if (!reason) {
+                return res.status(400).json({ error: "Override reason required for safety" });
+            }
+
+            const { data: unit } = await supabaseAdmin.from('units').select('content_markdown').eq('id', unit_id).single();
+            const content = unit?.content_markdown || `# MANUAL OVERRIDE\nReason: ${reason}`;
+
+            await supabaseAdmin.from('units').update({ 
+                status: 'generated', 
+                content_markdown: content
+            }).eq('id', unit_id);
+            
+            await supabaseAdmin.from('generation_jobs').update({ status: 'completed' }).eq('unit_id', unit_id);
+            
+            await supabaseAdmin.from('admin_actions').insert({ 
+                user_id: req.user.id, 
+                action: 'force_complete', 
+                unit_id,
+                metadata: { reason }
+            });
+            
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    /**
+     * Endpoint: Force Fail Unit (Step 7 Override)
+     * POST /api/creator/force-fail/:unit_id
+     */
+    app.post('/api/creator/force-fail/:unit_id', authGuard, adminGuard, async (req, res) => {
+        try {
+            await adminActionThrottle(req.user.id, 'force_fail', 10);
+            const { unit_id } = req.params;
+            const { reason } = req.body;
+
+            if (!reason) {
+                return res.status(400).json({ error: "Override reason required for safety" });
+            }
+
+            await supabaseAdmin.from('units').update({ status: 'failed' }).eq('id', unit_id);
+            await supabaseAdmin.from('generation_jobs').update({ status: 'failed' }).eq('unit_id', unit_id);
+            
+            await supabaseAdmin.from('admin_actions').insert({ 
+                user_id: req.user.id, 
+                action: 'force_fail', 
+                unit_id,
+                metadata: { reason }
+            });
+            
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: err.message });
+        }
+    });
 }
+

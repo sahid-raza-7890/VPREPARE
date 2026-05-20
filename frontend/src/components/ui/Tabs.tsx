@@ -1,9 +1,20 @@
-import React, { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState, type ReactNode, type FC } from 'react';
 import { cn } from '../../lib/utils';
 
-const TabsContext = createContext(null);
+interface TabsContextType {
+  value: string;
+  setValue: (value: string) => void;
+}
 
-export const Tabs = ({ defaultValue, children, className }) => {
+const TabsContext = createContext<TabsContextType | null>(null);
+
+interface TabsProps {
+  defaultValue: string;
+  children: ReactNode;
+  className?: string;
+}
+
+export const Tabs: FC<TabsProps> = ({ defaultValue, children, className }) => {
   const [value, setValue] = useState(defaultValue);
   return (
     <TabsContext.Provider value={{ value, setValue }}>
@@ -12,7 +23,12 @@ export const Tabs = ({ defaultValue, children, className }) => {
   );
 };
 
-export const TabsList = ({ children, className }) => {
+interface TabsListProps {
+  children: ReactNode;
+  className?: string;
+}
+
+export const TabsList: FC<TabsListProps> = ({ children, className }) => {
   return (
     <div className={cn("inline-flex h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground", className)}>
       {children}
@@ -20,8 +36,16 @@ export const TabsList = ({ children, className }) => {
   );
 };
 
-export const TabsTrigger = ({ value, children, className }) => {
-  const { value: activeValue, setValue } = useContext(TabsContext);
+interface TabsTriggerProps {
+  value: string;
+  children: ReactNode;
+  className?: string;
+}
+
+export const TabsTrigger: FC<TabsTriggerProps> = ({ value, children, className }) => {
+  const context = useContext(TabsContext);
+  if (!context) throw new Error("TabsTrigger must be used within Tabs");
+  const { value: activeValue, setValue } = context;
   const isActive = activeValue === value;
 
   return (
@@ -38,8 +62,16 @@ export const TabsTrigger = ({ value, children, className }) => {
   );
 };
 
-export const TabsContent = ({ value, children, className }) => {
-  const { value: activeValue } = useContext(TabsContext);
+interface TabsContentProps {
+  value: string;
+  children: ReactNode;
+  className?: string;
+}
+
+export const TabsContent: FC<TabsContentProps> = ({ value, children, className }) => {
+  const context = useContext(TabsContext);
+  if (!context) throw new Error("TabsContent must be used within Tabs");
+  const { value: activeValue } = context;
   if (activeValue !== value) return null;
 
   return (

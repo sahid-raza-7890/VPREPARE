@@ -270,7 +270,7 @@ export const ScenariosView: React.FC = () => {
                 
                 {/* Tags */}
                 <div className="flex flex-wrap gap-2 mt-auto">
-                  {(video.tags || []).map(tag => (
+                  {(video.tags || []).map((tag: string) => (
                     <span key={tag} className="text-[10px] font-bold text-gray-400 bg-white/5 border border-white/5 px-2 py-1 rounded-md">
                       {tag}
                     </span>
@@ -441,7 +441,7 @@ export const ScenariosView: React.FC = () => {
               </div>
               <p className="text-sm text-gray-400 leading-relaxed max-w-4xl">{activeVideo.description}</p>
               <div className="flex flex-wrap gap-2 mt-4">
-                {(activeVideo.tags || []).map(tag => (
+                {(activeVideo.tags || []).map((tag: string) => (
                   <span key={tag} className="text-[10px] font-bold text-gray-400 bg-white/5 border border-white/5 px-2.5 py-1 rounded-md">{tag}</span>
                 ))}
               </div>

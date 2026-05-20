@@ -6,7 +6,8 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { config } from './config/env.mjs';
-import { globalLimiter, aiLimiter } from './middleware/rateLimiter.mjs';
+import { globalLimiter, aiLimiter, adminReadLimiter } from './middleware/rateLimiter.mjs';
+
 import { errorHandler } from './middleware/errorHandler.mjs';
 import { createAuthGuard, getProfile, syncProfile, addTransaction } from './middleware/authGuard.mjs';
 import { supabaseAdmin } from './config/supabase.mjs';
@@ -80,9 +81,19 @@ app.use(express.json({
 // Global rate limiter
 app.use(globalLimiter);
 
-// AI-specific rate limiter on heavy endpoints
-app.use('/api/creator', aiLimiter);
+// AI limiter only on curriculum (actual AI generation)
 app.use('/api/curriculum', aiLimiter);
+
+// Admin read endpoints: generous limits so dashboard polling works
+app.use('/api/creator/metrics', adminReadLimiter);
+app.use('/api/creator/provider-health', adminReadLimiter);
+app.use('/api/creator/worker-health', adminReadLimiter);
+app.use('/api/creator/jobs', adminReadLimiter);
+app.use('/api/creator/job', adminReadLimiter);
+
+// Action endpoints: stricter AI limiter
+app.use('/api/creator/queue-units', aiLimiter);
+app.use('/api/creator/retry-failed', aiLimiter);
 
 // ─────────────────────────────────────────
 // DEPENDENCY INJECTION

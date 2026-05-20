@@ -108,8 +108,9 @@ interface UserState {
   questStates: { quiz: boolean; module: boolean };
 
   // 🎓 Learning Data
-  completedUnits: number[];
-  enrolledCourses: number[];
+  completedUnits: (number | string)[];
+  completedModules: (number | string)[];
+  enrolledCourses: (number | string)[];
   revisionQueue: RevisionItem[];
 
   // 🎨 Theme & UI Settings
@@ -160,7 +161,8 @@ interface UserState {
 
   // 🚀 The Magic Function
   markUnitComplete: (unitData: any, scorePct: number) => void;
-  enrollInCourse: (courseId: number) => void;
+  markModuleComplete: (moduleData: any, scorePct: number) => void;
+  enrollInCourse: (courseId: number | string) => void;
 
   // 👤 Settings Actions
   updateProfile: (updates: Partial<UserProfile>) => void;
@@ -217,6 +219,7 @@ export const useUserStore = create<UserState>()(
       
       // 🎓 Learning Data
       completedUnits: [],
+      completedModules: [],
       enrolledCourses: [],
       revisionQueue: [],
 
@@ -503,6 +506,31 @@ export const useUserStore = create<UserState>()(
           return { enrolledCourses: [...(state.enrolledCourses || []), courseId] };
         }
         return state;
+      }),
+
+      markModuleComplete: (moduleData, scorePct) => set((state) => {
+        if (state.completedModules.includes(moduleData.id)) return state;
+
+        const reward = moduleData.reward || 100;
+
+        const newNotif = {
+          id: `notif-${Date.now()}-module`,
+          title: 'Module Mastered!',
+          message: `You completed ${moduleData.title} and earned ${reward} PTS!`,
+          type: 'success' as const,
+          read: false,
+          timestamp: new Date().toISOString()
+        };
+
+        return {
+          completedModules: [...state.completedModules, moduleData.id],
+          currentPoints: state.currentPoints + reward,
+          notifications: [newNotif, ...state.notifications].slice(0, 50),
+          laiScores: {
+            ...state.laiScores,
+            quiz: Math.min(100, Math.round((state.laiScores.quiz * 0.7 + scorePct * 0.3))),
+          }
+        };
       })
     }),
     {
@@ -517,6 +545,7 @@ export const useUserStore = create<UserState>()(
         weeklyData: state.weeklyData,
         questStates: state.questStates,
         completedUnits: state.completedUnits,
+        completedModules: state.completedModules,
         enrolledCourses: state.enrolledCourses,
         revisionQueue: state.revisionQueue,
         accentColor: state.accentColor,

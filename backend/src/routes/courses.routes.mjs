@@ -141,10 +141,14 @@ export function registerCourseRoutes({ app, supabaseAdmin, authGuard }) {
         });
       }
 
-      // 3. Update course status
+      // 3. Update course status and tier
+      const { tier } = req.body;
       const { error: updateError } = await supabaseAdmin
         .from('courses')
-        .update({ status: 'published' })
+        .update({ 
+          status: 'published',
+          tier: tier || 'school' // Default to school if not provided
+        })
         .eq('id', id);
 
       if (updateError) throw updateError;
@@ -169,7 +173,8 @@ export function registerCourseRoutes({ app, supabaseAdmin, authGuard }) {
         .from('courses')
         .select('*, units(*)')
         .eq('status', 'published')
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .order('unit_number', { ascending: true, referencedTable: 'units' });
 
       if (error) {
         console.error("❌ PUBLIC CATALOG DB ERROR:", error);
@@ -198,9 +203,10 @@ export function registerCourseRoutes({ app, supabaseAdmin, authGuard }) {
 
     try {
       console.log(`📥 Fetching units for course: ${course_id}`);
+      // JOIN with generation_jobs to see real-time processing status
       const { data, error } = await supabaseAdmin
         .from('units')
-        .select('*')
+        .select('*, generation_jobs(status, request_id)')
         .eq('course_id', course_id)
         .order('unit_number', { ascending: true });
 
@@ -209,7 +215,17 @@ export function registerCourseRoutes({ app, supabaseAdmin, authGuard }) {
         return res.status(500).json({ error: error.message });
       }
 
-      res.json(data || []);
+      // Map the joined data to a clean format
+      const unitsWithJobs = (data || []).map(u => {
+        const job = Array.isArray(u.generation_jobs) ? u.generation_jobs[0] : u.generation_jobs;
+        return {
+          ...u,
+          job_status: job?.status || 'idle',
+          request_id: job?.request_id
+        };
+      });
+
+      res.json(unitsWithJobs);
     } catch (err) {
       console.error("❌ Fetch Units Exception:", err);
       res.status(500).json({ error: "Internal server error" });

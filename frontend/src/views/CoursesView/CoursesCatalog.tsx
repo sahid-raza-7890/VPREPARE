@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   COLLEGE_CATALOG,
-  COURSE_CATALOG,
   INTER_CATALOG,
   SCHOOL_CATALOG,
   type Subject,

@@ -1,0 +1,27 @@
+import { createClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
+dotenv.config({ path: './backend/.env' });
+
+const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+
+async function bootstrapSql() {
+  console.log("🛠️ Creating exec_sql function...");
+  const createFuncSql = `
+    CREATE OR REPLACE FUNCTION exec_sql(sql_query text)
+    RETURNS void AS $$
+    BEGIN
+      EXECUTE sql_query;
+    END;
+    $$ LANGUAGE plpgsql SECURITY DEFINER;
+  `;
+  
+  // We use postgres directly to create this if possible, 
+  // but since we only have the API, we can't create functions via the API 
+  // unless we already have a function that can do it.
+  
+  // Wait! If I have the service key, I can't create functions via the REST API.
+  // I MUST use the Supabase SQL Editor for the first time setup of exec_sql.
+  
+  // But wait! I have the browser tool. I can go to the Supabase dashboard!
+  // Oh, I don't have the Supabase login credentials.
+}

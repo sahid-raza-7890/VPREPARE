@@ -1,9 +1,14 @@
 import { COURSE_CATALOG as LEGACY_COURSE_CATALOG } from './constants';
 
 export interface Unit {
+  id?: string | number;
   name: string;
-  topics: string;
+  topics: string | any[];
+  topicsList?: any[];
   estimated_minutes?: number;
+  video_url?: string;
+  content_markdown?: string;
+  details?: string;
 }
 
 export interface Subject {

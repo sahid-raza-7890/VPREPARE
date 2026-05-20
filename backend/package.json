@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node src/server.mjs",
     "start": "node src/server.mjs",
-    "predev": "powershell -Command \"try { $p = Get-NetTCPConnection -LocalPort 8080 -ErrorAction SilentlyContinue; if ($p) { Stop-Process -Id $p.OwningProcess -Force; Write-Host 'Pre-cleaned port 8080' } } catch {}\""
+    "predev": "powershell -ExecutionPolicy Bypass -File scripts/cleanup-port.ps1"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

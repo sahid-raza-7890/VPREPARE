@@ -400,7 +400,6 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({
               <div className="mt-6 space-y-3">
                 {Array.isArray(currentQuestion.opts) ? currentQuestion.opts.map((option, index) => {
                   const isPicked = selectedAnswer === index;
-                  const isCorrect = currentQuestion.ans === index;
                   let stateClass = 'border-white/10 bg-white/5 text-white';
                   if (selectedAnswer !== null) {
                     if (isPicked) stateClass = 'border-brand/40 bg-brand/10 text-brand';

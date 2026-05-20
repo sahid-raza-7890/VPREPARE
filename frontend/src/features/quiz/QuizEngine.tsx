@@ -1,12 +1,10 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Button } from '../../components/ui/Button';
-import { Card, CardContent } from '../../components/ui/Card';
 import { CircularProgress } from '../../components/CircularProgress';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
 import { calculateLAI, getRewardCoins } from '../../lib/lai-calculator';
-import { Clock, CheckCircle, XCircle, ShieldAlert, Zap, AlertTriangle } from 'lucide-react';
+import { CheckCircle, XCircle, ShieldAlert, Zap } from 'lucide-react';
 import { useUserStore } from '../../store/userStore';
 
 interface Question {
@@ -242,7 +240,7 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({ sessionId, onComplete })
             <h1 className="text-4xl font-black font-jakarta mb-8 italic uppercase tracking-tighter">Evaluation Complete</h1>
             
             <div className="flex justify-center mb-10">
-               <CircularProgress value={finalLAI} size={240} strokeWidth={12} color="var(--brand)" />
+               <CircularProgress value={finalLAI} size={240} strokeWidth={12} />
             </div>
 
             <div className="grid grid-cols-2 gap-6 mb-10">
@@ -350,10 +348,10 @@ export const QuizEngine: React.FC<QuizEngineProps> = ({ sessionId, onComplete })
             </div>
 
             <div className="grid grid-cols-1 gap-3">
-              {(Array.isArray(currentQuestion.options) 
+              {((Array.isArray(currentQuestion.options) 
                   ? currentQuestion.options 
                   : Object.values(currentQuestion.options)
-                ).map((option, index) => {
+                ) as string[]).map((option, index) => {
                 const isSelected = selectedAnswer === option;
                 // If correct_answer is "A", "B", etc., map it to the actual text if options is an object
                 const actualCorrectAnswer = !Array.isArray(currentQuestion.options) && currentQuestion.correct_answer.length === 1

@@ -8,8 +8,7 @@ import { config } from './env.mjs';
 const genAI = new GoogleGenerativeAI(config.geminiApiKey);
 
 export const geminiModel = genAI.getGenerativeModel(
-  { model: 'gemini-2.5-flash' },
-  { apiVersion: 'v1beta' }
+  { model: 'gemini-2.0-flash-exp' }
 );
 
-console.log('🧠 Gemini Model initialized: gemini-2.5-flash');
+console.log('🧠 Gemini Model initialized: gemini-2.0-flash-exp');

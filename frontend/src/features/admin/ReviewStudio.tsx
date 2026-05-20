@@ -59,13 +59,17 @@ export const ReviewStudio: React.FC<ReviewStudioProps> = ({ activeCourseId, onBa
 
         setUnits(data);
         if (data.length > 0) setSelectedUnit(data[0]);
-      } catch (err) {
+      } catch (err: any) {
         console.error('Failed to fetch units for review:', err);
+        setError(err.message || 'Failed to fetch units');
         // Fallback: Direct DB fetch if API fails
-        const { data, error } = await supabase.from('units').select('*').eq('course_id', activeCourseId).order('unit_number');
-        if (!error && data) {
+        const { data, error: dbError } = await supabase.from('units').select('*').eq('course_id', activeCourseId).order('unit_number');
+        if (!dbError && data) {
+          setError(null);
           setUnits(data);
           if (data.length > 0) setSelectedUnit(data[0]);
+        } else if (dbError) {
+          setError(dbError.message);
         }
       } finally {
         setIsLoading(false);

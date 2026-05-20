@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   COLLEGE_CATALOG,
-  COURSE_CATALOG,
   INTER_CATALOG,
   SCHOOL_CATALOG,
   type Subject,
@@ -50,9 +49,10 @@ export const CoursesView: React.FC = () => {
 
   const {
     completedUnits,
+    completedModules,
     enrolledCourses,
     enrollInCourse,
-    markUnitComplete,
+    markModuleComplete,
     addPoints,
     deductPoints,
     setIsReadingMode,

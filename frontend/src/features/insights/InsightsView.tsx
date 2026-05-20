@@ -3,7 +3,7 @@ import { useUserStore } from '../../store/userStore';
 import { supabase } from '../../lib/supabase';
 
 export const InsightsView: React.FC = () => {
-  const { addPoints, addNotification, setStreakDays, updateLaiScores, currentPoints, streakDays } = useUserStore();
+  const { addPoints, addNotification, setStreakDays, updateLaiScores, streakDays } = useUserStore();
 
   const [challengeView, setChallengeView] = useState<'grid' | 'solve'>('grid');
   const [activeChallenge, setActiveChallenge] = useState<any>(null);
