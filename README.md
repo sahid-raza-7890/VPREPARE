@@ -1,59 +1,137 @@
-# VPREPARE 🚀
+# VPREPARE 📚🤖
 
-*The world's first proof-of-learning platform. Turn your daily study hours into real-world rewards.*
+> An AI-powered backend platform that automates lesson generation from raw syllabus documents.
 
-**VPREPARE** is an elite, gamified EdTech and Esports platform. It transforms software engineering education into an intense, engaging, and competitive experience combining dark-mode glassmorphism visual aesthetics, live sandboxes, and a global esports mindset.
+## 📖 About the Project
+VPREPARE was built collaboratively to solve the time-consuming process of structuring educational content. By feeding a raw syllabus into the system, the platform extracts the text and leverages Large Language Models to automatically generate organized, comprehensive lesson plans. 
 
-## ✨ Features
+## ✨ Current Features
+* **Automated Text Extraction:** Utilizes **pdf-parse** (for native PDF text extraction) and the **Gemini Vision API (gemini-1.5-flash)** (for direct image buffer OCR text extraction) to pull syllabus content.
+* **AI Lesson Generation:** Integrates the Google Gemini API (using the `gemini-2.5-pro` and `gemini-2.5-flash` models) to dynamically parse course structures and generate structured, comprehensive curriculum components.
+* **Local AI Processing:** Configured for local model execution via **Ollama** (running `qwen2.5-coder:1.5b`) as a resilient local development fallback. It also integrates **Groq** (running `llama-3.3-70b-versatile` for fast inference) and **OpenRouter** (running `deepseek/deepseek-r1:free` for diagram/SVG generations).
 
-- **Live Sandboxes:** Code directly in the browser with our zero-config IDE. Ship knowledge, not boilerplate.
-- **High-Stakes Revision:** Beat the timer on intense validation quizzes and earn double XP when the pressure is real.
-- **Global Esports Arena:** Compete in real-time tournaments against top engineers worldwide and rise to global #1.
-- **World-Class SaaS UI:** Experience a stunning "Elite Dark-Mode Glassmorphism" layout built securely on pure CSS and Tailwind utility keyframes—featuring dynamic aurora backgrounds and interactive kinetic typography.
-- **Persisted State & Store:** Engineered with powerful layout flows using Zustand for snappy state management.
-- **Supabase Integration:** Built for reliable authentication and database interactions.
+## 🛠️ Complete Tech Stack
 
-## 🛠️ Tech Stack
+### Frontend (Client-side)
+* **Core:** React (v18.3.1)
+* **Build System:** Vite (v5.4.21)
+* **Language:** TypeScript
+* **State Management:** Zustand (snappy persisted UI and user states)
+* **Animation:** Framer Motion (v11.11.17)
+* **Client Database Integration:** Supabase Client (`@supabase/supabase-js`)
+* **Real-time Gateway Client:** Socket.io-client
+* **Utilities:** React Markdown, Mermaid.js (for syntax-based flowcharts/diagrams), Canvas Confetti
 
-- **Framework:** [React 18](https://react.dev/) + [Vite](https://vitejs.dev/)
-- **Language:** [TypeScript](https://www.typescriptlang.org/)
-- **Styling:** [Tailwind CSS 3](https://tailwindcss.com/)
-- **State Management:** [Zustand](https://zustand-demo.pmnd.rs/)
-- **Icons:** [Lucide React](https://lucide.dev/)
-- **Backend & Auth:** [Supabase](https://supabase.com/)
+### Backend (Server-side)
+* **Server Framework:** Node.js with Express (v4.21.2)
+* **Real-time Server:** Socket.io (v4.8.1)
+* **File Upload Middleware:** Multer (v1.4.5)
+* **Database Engine:** Supabase REST SDK (`@supabase/supabase-js` v2.103.0)
+* **Security Middleware:** CORS, Helmet (v8.0.0), Express Rate Limit (v7.5.0)
+* **Payment Integration:** Cashfree PG Node SDK (`cashfree-pg` v4.3.9)
+
+### AI/ML & OCR
+* **Primary SDK:** `@google/generative-ai` (v0.24.1)
+* **PDF Parser:** `pdf-parse` (v2.4.5)
+* **Local LLM Engine:** Ollama API (`http://localhost:11434`)
+* **Third-Party Providers:** Google Gemini AI API, Groq Cloud API, OpenRouter API
+* **Fallback OCR Library:** `tesseract.js` (v7.0.0)
 
 ---
 
-## 💻 Local Development Setup
+## 🚀 Getting Started (Local Setup)
 
-To run VPREPARE locally, follow these steps:
+### Prerequisites
+* [Node.js](https://nodejs.org) (v18+ recommended)
+* A [Supabase](https://supabase.com) account & database
+* A [Google Gemini API Key](https://aistudio.google.com/)
+* Optional: [Ollama](https://ollama.com/) running locally with `qwen2.5-coder:1.5b`
 
-### 1. Clone the repository
+---
+
+### Step 1: Clone the Repository
 ```bash
 git clone https://github.com/sahid-raza-7890/project.git
 cd project
 ```
 
-### 2. Install dependencies
-```bash
-npm install
-```
+---
 
-### 3. Start the development server
-```bash
-npm run dev
-```
-The application will launch and be available on `http://localhost:5173/`.
+### Step 2: Configure & Start the Backend
+1. Navigate to the backend folder:
+   ```bash
+   cd backend
+   ```
+2. Install the backend dependencies:
+   ```bash
+   npm install
+   ```
+3. Create a `.env` file from the example:
+   ```bash
+   cp .env.example .env
+   ```
+4. Edit the `.env` file and supply your credentials:
+   ```env
+   SUPABASE_URL=your_supabase_url
+   SUPABASE_SERVICE_KEY=your_supabase_secret_service_role_key
+   GEMINI_API_KEY=your_gemini_api_key
+   PORT=8080
+   FRONTEND_URL=http://localhost:5173
+   
+   # Optional Provider API Keys
+   GROQ_API_KEY=your_groq_api_key
+   OPENROUTER_API_KEY=your_openrouter_api_key
+   ```
+5. Run the backend development server:
+   ```bash
+   npm run dev
+   ```
 
-### 4. Build for Production
-To test or deploy the production bundle:
-```bash
-npm run build
-npm run preview
-```
+---
 
-## 🤝 Contributing
-Contributions are always welcome. Please submit a pull request with clear documentation of your changes or open an issue if you discover a bug.
+### Step 3: Configure & Start the Frontend
+1. Open a new terminal and navigate to the frontend folder:
+   ```bash
+   cd frontend
+   ```
+2. Install the frontend dependencies:
+   ```bash
+   npm install
+   ```
+3. Create a `.env` file:
+   ```bash
+   cp .env.example .env
+   ```
+4. Edit the `.env` file and add the public keys:
+   ```env
+   VITE_SUPABASE_URL=your_supabase_url
+   VITE_SUPABASE_ANON_KEY=your_supabase_anon_public_key
+   VITE_API_URL=http://localhost:8080
+   VITE_ENABLE_SOCKET=true
+   VITE_ENABLE_TEST_MODE=false
+   ```
+5. Start the frontend server:
+   ```bash
+   npm run dev
+   ```
+6. The app will launch locally on **`http://localhost:5173/`**.
 
-## 📝 License
-This project is proprietary and confidential. Unauthorized copying of this file, via any medium is strictly prohibited.
+---
+
+### Step 4: Configure Local AI Fallback (Ollama)
+1. Install Ollama and pull the target coder model:
+   ```bash
+   ollama pull qwen2.5-coder:1.5b
+   ```
+2. Ensure Ollama is running in the background. The server orchestrator will automatically route tasks to Ollama if production APIs experience latency or quota limits.
+
+---
+
+## 🐛 Current Status & Known Issues
+This project is currently in active development. 
+* **Current focus:** Debugging backend routing logic and stabilizing the worker loop for OCR extraction.
+* **Next steps:** Preparing the application for full local deployment.
+
+## 🤝 Contributors
+* **Sahid Raza (sahid-raza-7890)** - Backend initialization, AI API integration, local LLM setup, distributed background worker loop, DB-backed concurrency lock, and proctoring/cheat-detection systems.
+* **Vishnu (Vishnu2898karna)** - Frontend dashboard development, authentication and signup OTP flow redirection fixes, API connection/CORS configuration, and Vercel deployments.
